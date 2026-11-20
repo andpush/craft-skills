@@ -25,7 +25,7 @@ Periodically  audit → decide on findings
 | --- | --- | --- |
 | `prod` | Define what we are building and why | `PRODUCT.md` |
 | `arch` | Define or reconcile the architecture; show it as an HTML page | `architecture.yaml`, `README.md`, findings, ADRs, HTML page |
-| `guard` | Enforce architecture and code quality; rerun when `architecture.yaml` changes | `verify` command with deterministic checks |
+| `guard` | Enforce architecture; rerun when the stack, the pipeline or a checkable rule changes | `verify` command with deterministic checks |
 | `idea <hunch>` | Capture an idea for later | `.craft/draft/idea-*.md`, checked against `PRODUCT.md` |
 | `feat <feature>` | Define a feature, ready for implementation | `.craft/ready/feat-*.md`: contracts, acceptance criteria, doc impact |
 | `task <task>` | Same, for a small change with no contract or architecture impact | One-screen `.craft/ready/task-*.md` |
@@ -71,7 +71,7 @@ Spend your attention on what's expensive to undo. Agents can cheaply rewrite int
    | 🟡 | New relation, files outside the spec's target, edited acceptance test, anything not checked | Waits: skim the changes view, then merge |
    | 🔴 | Dependency, schema or API change, wider exposure, weakened test, deviation from the spec, confirmed high finding | Waits: decide each item, then merge or send back fixes |
 
-4. **Sync.** Skills do no git pull or push on their own, so syncing stays your call. Periodically run `git pull --no-rebase`, `verify`, fix anything red, `git push`. Two changes can each pass and still fail together. If both sides changed `architecture.yaml`, regenerate the gate with `validate.py --gate`.
+4. **Sync.** Skills do no git pull or push on their own, so syncing stays your call. Periodically run `git pull --no-rebase`, `verify`, fix anything red, `git push`. Two changes can each pass and still fail together.
 
 Why you can trust the result:
 
@@ -91,10 +91,9 @@ Architecture checks fail on:
 - an import between units that `architecture.yaml` doesn't allow
 - an undeclared kind of I/O library (persistence, client, messaging, server)
 - a production file that belongs to no unit
-- a gate file out of date with `architecture.yaml`
 - a broken `must` rule, or deployed exposure that differs from what's declared
 
-`guard` proves each check by planting a violation and showing it go red. Recipes cover Python, Kotlin, TypeScript/JavaScript, Go, Rust, Swift and Dart/Flutter.
+The checks read `architecture.yaml` directly and use your stack's own tools, so they need neither Python nor Craft. `guard` proves each one by planting a violation and showing it go red.
 
 ## What Craft adds to your repo
 
@@ -105,7 +104,6 @@ CLAUDE.md                        # @AGENTS.md; the rest is yours
 PRODUCT.md                       # ≤150 lines: purpose, users, value, constraints, scope
 .craft/
 ├── architecture.yaml            # components, relations, security, data, flows, rules, notes
-├── architecture.gate.json       # generated; what verify reads
 ├── architecture.baseline        # frozen existing violations
 ├── draft/{idea,feat}-*.md       # unvalidated ideas, specs still being shaped
 ├── ready/{feat,task}-*.md       # build queue

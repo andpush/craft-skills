@@ -107,4 +107,4 @@ Renders `architecture.yaml`, ADRs and validator findings to `<tmp>/craft-views/a
 
 ## Report
 
-A few lines: files written, counts of findings and questions, `feat`s offered, next step `guard`.
+A few lines: files written, counts of findings and questions, `feat`s offered. Next step `guard` on a first run, or when a new `must` rule could get a check.

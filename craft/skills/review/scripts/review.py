@@ -41,8 +41,9 @@ DEFAULT_TRIGGERS = {
     "api": ["**/openapi*.yaml", "**/openapi*.yml", "**/openapi*.json", "**/*.proto", "**/*.graphql"],
     "security": ["**/auth/**", "**/security/**", "**/*crypto*", "**/*secret*", "**/.env*"],
     "ci": [".github/workflows/**", ".gitlab-ci.yml", "Jenkinsfile", ".circleci/**"],
-    "arch-check": ["**/architecture.gate.json", "**/architecture.baseline", "**/archunit_store/**", "**/.dependency-cruiser*", "**/ArchitectureTest*"],
+    "arch-check": ["**/architecture.baseline"],
 }
+GATE_MARK = "architecture.baseline"  # code that reads the baseline is the architecture check, in any stack
 
 TEST_FILE = re.compile(r"(^|/)(tests?|__tests__|spec)/|[._-](test|spec)\.\w+$|Tests?\.(kt|java|scala|cs)$"
                        r"|_test\.(go|py)$|(^|/)test_[^/]*\.py$")
@@ -366,13 +367,26 @@ def define_changes(old: dict | None, new: dict | None) -> list:
     return out
 
 
+def gate_files(repo: Path, *refs: str) -> set[str]:
+    """Files other than docs that mention the baseline at any of refs: the architecture check and its wiring."""
+    out = set()
+    for ref in refs:
+        rows = subprocess.run(["git", "-C", str(repo), "grep", "-l", "-F", GATE_MARK, ref],
+                              capture_output=True, text=True).stdout.splitlines()
+        out |= {r.split(":", 1)[1] for r in rows if not r.endswith(".md")}
+    return out
+
+
 def diff_triggers(repo: Path, base: str, head: str, raw: dict | None, item: dict | None, ac_commit: str | None) -> list:
     out = []
     diff = parse_diff(git(repo, "diff", "--no-color", "-U0", base, head))
     files = changed_files(repo, base, head)
     triggers, units = triggers_of(raw), units_of(raw)
+    gate = gate_files(repo, base, head)
 
     for status, path in files:
+        if path in gate and not any(matches(path, g) for g in triggers["arch-check"]):
+            out.append(("red", f"arch-check: {path}"))
         for kind, globs in triggers.items():
             if any(matches(path, g) for g in globs):
                 added = [l["s"].strip() for h in diff.get(path, []) for l in h["lines"] if l["t"] == "+" and l["s"].strip()]
