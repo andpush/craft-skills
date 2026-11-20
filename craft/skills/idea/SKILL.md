@@ -1,6 +1,6 @@
 ---
 name: idea
-description: Use to capture a user idea into .craft/draft/ — one small file with a quick alignment check against PRODUCT.md. Capture, not elaboration; the spec is written later via `feat`.
+description: Use to capture an idea in a small file in .craft/draft/; the spec is written later via `feat`.
 ---
 
 Capture the idea fast and move on. Ideas are candidates, not commitments — `feat` validates lazily on pickup (implement / postpone / reject). This skill only records and sanity-checks; it never opens a spec.
