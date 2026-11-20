@@ -34,7 +34,7 @@ Periodically  audit → decide on findings
 | `review walk [<item>]` | Go through everything waiting for you | Your decisions; merges what you accept, sends the rest back |
 | `fix` | Fix a bug surgically in this session, skipping `build` and `review` | Minimal change with a test that was red first |
 | `audit` | Assess the health of the whole repo | `.craft/findings/audit-*.md`: scores, findings, fixes |
-| `whereami` | Reorient after a break | Status report and HTML dashboard: focus, what's waiting and why, parked ideas, next step |
+| `whereami` | Reorient after a break | Short recap: what's waiting and why, what landed, next step; a dashboard on request |
 
 A skill missing its input offers to run the skill that creates it, e.g. `build` stops and offers `guard`.
 
