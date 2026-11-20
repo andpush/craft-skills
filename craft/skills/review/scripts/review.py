@@ -437,6 +437,10 @@ def content_reasons(r: dict, triggered: set[str]) -> list:
         acs = [e.get("ac", "?") for e in r.get("evidence", []) if e.get("result") == result]
         if acs:
             out.append((tier, f"{', '.join(acs)} {'fail' if result == 'fail' else 'not run'}"))
+    manual = [e.get("ac", "?") for e in r.get("evidence", [])
+              if e.get("result") == "manual" and r.get("verdicts", {}).get(e.get("ac")) != "accept"]
+    if manual:
+        out.append(("yellow", f"{', '.join(manual)} manual: needs the human"))
     if r.get("not_checked"):
         out.append(("yellow", f"not checked: {len(r['not_checked'])}"))
     return out

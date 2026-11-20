@@ -62,13 +62,13 @@ Companion skills: `simplify` and `code-review`, `security-review` (used by `buil
 Spend your attention on what's expensive to undo. Agents can cheaply rewrite internals, but a bad data model, API or security decision gets costlier as code builds on it.
 
 1. **Plan.** `feat` shapes a spec in `.craft/draft/` and, once you approve it, commits it to `.craft/ready/` on main. `task` commits there directly. Approving the goal, contract changes and acceptance criteria is your best use of time.
-2. **Build.** `build`, by hand or on a schedule, works on a `craft/<item>` branch in a sibling worktree: acceptance tests (with the code for `task` items), implementation, `verify`, independent `review`, docs, `verify` again.
+2. **Build.** `build`, by hand or on a schedule, works on a `craft/<item>` branch in a sibling worktree: acceptance tests (with the code for `task` items), the approved doc and architecture edits, implementation, `verify`, independent `review`, `verify` again.
 3. **Merge.** A script sets the tier. Run `review walk` from your main checkout to go through everything waiting. It points you to what matters, so open code only where an item sends you.
 
    | Tier | Typical causes | What happens |
    | --- | --- | --- |
    | 🟢 | None of the below | Merges to local main by itself, unless your main checkout has uncommitted changes or isn't on main |
-   | 🟡 | New relation, files outside the spec's target, edited acceptance test, anything not checked | Waits: skim the changes view, then merge |
+   | 🟡 | New relation, files outside the spec's target, edited acceptance test, a manual AC not yet accepted, anything not checked | Waits: skim the changes view, then merge |
    | 🔴 | Dependency, schema or API change, wider exposure, weakened test, deviation from the spec, confirmed high finding | Waits: decide each item, then merge or send back fixes |
 
 4. **Sync.** Skills do no git pull or push on their own, so syncing stays your call. Periodically run `git pull --no-rebase`, `verify`, fix anything red, `git push`. Two changes can each pass and still fail together.

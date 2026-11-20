@@ -57,11 +57,13 @@ git commit -m "test: acceptance tests for <item>"
 
 ### 4. Implement
 
+First apply the item's **Doc impact** exactly — the only doc edits this skill makes — and commit (`docs: <item>`), so `verify` checks the code against the approved `architecture.yaml`.
+
 A subagent gets the item path, `README.md`, the AC commit's file list, and these rules:
 - Stay inside the `target` components and the relations `.craft/architecture.yaml` lists for them.
 - Read the `notes` in `architecture.yaml` about what you touch. If the change would make one false, stop and raise it.
 - You may adapt an AC test to a rename or restructure, saying why in the commit. If the criterion itself looks wrong, stop and report it — that's a spec question, not a code one.
-- Don't edit `.craft/architecture.yaml`, `PRODUCT.md`, `README.md` or `AGENTS.md`: you apply the doc impact at close.
+- Don't edit `.craft/architecture.yaml`, `PRODUCT.md`, `README.md` or `AGENTS.md`: the doc impact is already applied.
 - Report what changed and anything done differently from the spec, with the reason.
 
 A small `task` item may be done inline.
@@ -80,14 +82,13 @@ Spawn a fresh subagent with: "Run the `review` skill for item `.craft/ready/<ite
 
 ### 7. Close in the branch
 
-1. Apply the item's **Doc impact** exactly — the only doc edits this skill makes.
-2. Write the ADRs the item agreed to, in the format of [../sa/reference/adr.md](../sa/reference/adr.md).
-3. File an idea (`.craft/draft/idea-<slug>.md`) for each piece of deferred work and each temporary flag or adapter, with its removal condition.
-4. Commit these without the review file (`docs: <item>`), then rerun the review script without `--base` so the tier covers the docs too:
+1. Write the ADRs the item agreed to, in the format of [../sa/reference/adr.md](../sa/reference/adr.md).
+2. File an idea (`.craft/draft/idea-<slug>.md`) for each piece of deferred work and each temporary flag or adapter, with its removal condition.
+3. Commit these without the review file (`docs: <item> ADRs and ideas`), then rerun the review script without `--base` so the tier covers them too:
    ```bash
    uv run --quiet <this-skill-dir>/../review/scripts/review.py .craft/ready/<item>.md
    ```
-5. Commit the review file (`review: <item>`). A committed review file is what marks the item as finished building.
+4. Commit the review file (`review: <item>`). A committed review file is what marks the item as finished building.
 
 ### 8. Integrate
 
