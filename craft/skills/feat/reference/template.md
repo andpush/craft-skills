@@ -115,4 +115,4 @@ the command selects exactly those tests and fails if it selects none. Use the AC
 | ID | Criterion | Command |
 |---|---|---|
 | AC1 | <observable behavior> | `<runner filter AC1_>` |
-| AC2 | <behavior a test can't show> (manual) | — |
+| AC2 | <behavior a test can't show> | — |

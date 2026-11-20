@@ -437,12 +437,6 @@ def content_reasons(r: dict, triggered: set[str]) -> list:
         acs = [e.get("ac", "?") for e in r.get("evidence", []) if e.get("result") == result]
         if acs:
             out.append((tier, f"{', '.join(acs)} {'fail' if result == 'fail' else 'not run'}"))
-    manual = [e.get("ac", "?") for e in r.get("evidence", [])
-              if e.get("result") == "manual" and r.get("verdicts", {}).get(e.get("ac")) != "accept"]
-    if manual:
-        out.append(("yellow", f"{', '.join(manual)} manual: needs the human"))
-    if r.get("not_checked"):
-        out.append(("yellow", f"not checked: {len(r['not_checked'])}"))
     return out
 
 
@@ -462,7 +456,7 @@ def incomplete(r: dict) -> list[str]:
             out.append(f"{f.get('id', '?')} is {f['status']} but names no test")
     out += [f"{c.get('id', '?')} ({c.get('kind')}) has no compat" for c in r.get("contracts", [])
             if c.get("kind") in ("schema", "api", "event") and not c.get("compat")]
-    out += [f"{e['ac']} not run: {e.get('command') or 'manual'}" for e in r.get("evidence", []) if e.get("result") == "not-run"]
+    out += [f"{e['ac']} not run: {e.get('command')}" for e in r.get("evidence", []) if e.get("result") == "not-run"]
     out += [f"not checked: {x}" for x in r.get("not_checked", [])]
     return out
 
@@ -501,12 +495,14 @@ def main() -> None:
     r = json.loads(out.read_text(encoding="utf-8")) if out.exists() else {
         "deviations": [], "contracts": [], "blast": [], "findings": [], "evidence": [],
         "not_checked": ["code-review: not run", "security-review: not run"]
-                       + [f"{x['rule']} (manual): {x['statement']}" for x in (raw or {}).get("rules") or [] if not x.get("check")],
+                       + [f"{x['rule']} (no check): {x['statement']}" for x in (raw or {}).get("rules") or [] if not x.get("check")],
         "verdicts": {},
     }
     have = {e.get("ac") for e in r.get("evidence", [])}
-    r.setdefault("evidence", []).extend(
-        {**a, "result": "not-run" if a["command"] else "manual"} for a in (item or {}).get("acs", []) if a["ac"] not in have)
+    acs = (item or {}).get("acs", [])
+    r.setdefault("evidence", []).extend({**a, "result": "not-run"} for a in acs if a["command"] and a["ac"] not in have)
+    nc = r.setdefault("not_checked", [])
+    nc += [n for a in acs if not a["command"] and (n := f"{a['ac']} has no command: {a['criterion']}") not in nc]
 
     triggers = changes + diff_triggers(repo, base, head, raw, item, ac_commit)
     reasons = triggers + content_reasons(r, {w.split(':', 1)[0] for _, w in triggers})

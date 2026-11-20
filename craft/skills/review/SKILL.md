@@ -21,7 +21,7 @@ Find what a human must look at, prove what you can, and say plainly what wasn't 
 uv run --quiet <this-skill-dir>/scripts/review.py [item] [--base REF] [--head REF]
 ```
 
-It writes `<item>.review.json` next to the item (no item: a temp file), with triggers from the diff and `architecture.yaml`, new dependency edges, the tier, the AC skeleton from the spec's Acceptance table, and a `not_checked` list seeded with the reviewers and `manual` rules. It prints what is still incomplete. Rerunning keeps your fields and recomputes the rest.
+It writes `<item>.review.json` next to the item (no item: a temp file), with triggers from the diff and `architecture.yaml`, new dependency edges, the tier, the AC skeleton from the spec's Acceptance table, and a `not_checked` list seeded with the reviewers, rules without a check and ACs without a command. It prints what is still incomplete. Rerunning keeps your fields and recomputes the rest.
 
 ### 2. Automated reviewers
 
@@ -36,7 +36,7 @@ Run the `code-review` skill on base..head (effort `high` when red, `medium` othe
 - **Architecture:** code that imports what `uses` in `architecture.yaml` doesn't list is a deviation. A write its `writes` doesn't list is a high finding.
 - **Blast radius** → `blast`: for each changed public symbol, list the callers outside the diff (LSP references, or grep) and the tests that cover them. Stop after the five symbols with the most callers.
 - **Negative cases:** check the spec's testing approach, then the usual suspects: another user's or tenant's data, revoked rights, duplicates, reordering, concurrency, partial failure. An untested one is a suspicion.
-- **Manual rules:** check each `manual` rule in `not_checked` against the diff, then remove it. A violation becomes a finding.
+- **Rules without a check:** check each one in `not_checked` against the diff, then remove it. A violation becomes a finding.
 - **Change cost:** if this change makes the next ordinary change harder (new coupling, duplicated logic), record it as one low finding.
 
 Finding = `where` → `invariant` → `scenario` → `consequence` → minimal `fix`. IDs are `H`/`M`/`L` by severity plus a number that's never reused across rounds (`H1`, `M2`, `L3`).
@@ -52,7 +52,7 @@ Give each one a single attempt; don't fight the harness. On a `craft/` branch, c
 
 ### 5. Evidence
 
-Run every AC command and record `pass` or `fail`. Manual ACs stay `manual`, and the human checks them during the walk.
+Run every AC command and record `pass` or `fail`.
 
 ### 6. Close
 
@@ -72,13 +72,13 @@ Works from any checkout. The human doesn't need to know about branches or worktr
 
 **The queue.** For each `craft/*` branch, read `git show craft/<item>:.craft/ready/<item>.review.json`. No review file means it's still building: skip it. List what's left, one line each: tier, item, why (`triggers`, or `blocked:` from the item). Take 🔴 and blocked items first, then 🟡, then 🟢.
 
-**Each item.** Find its worktree in `git worktree list`, or `git worktree add ../<repo>-<item> craft/<item>`. Run git there with `git -C <worktree>`, and open the changes view from `<worktree>/.craft/ready/<item>.review.json`. Always list the manual ACs for the human to check, and record each one's verdict under its AC ID: an unaccepted manual AC keeps the item yellow. Then, by tier:
+**Each item.** Find its worktree in `git worktree list`, or `git worktree add ../<repo>-<item> craft/<item>`. Run git there with `git -C <worktree>`, and open the changes view from `<worktree>/.craft/ready/<item>.review.json`. Then, by tier:
 
 - **🟢 green:** say it's clean. Ask: merge / skip.
 - **🟡 yellow:** summarize the triggers and what wasn't checked in at most six lines. Ask: merge / walk through it / send back / skip.
 - **🔴 red, or blocked:** give the `blocked:` reason if any, then walk through it.
 
-**Walking through an item.** In order: data model & API contracts → deviations → other contracts → confirmed findings → blast radius (uncovered first) → plausible findings → manual ACs.
+**Walking through an item.** In order: data model & API contracts → deviations → other contracts → confirmed findings → blast radius (uncovered first) → plausible findings.
 
 For each item, at most six lines:
 - the ID and a clickable `path:line`;
@@ -112,8 +112,8 @@ Read only the fix diff (`git diff <reviewed head>..HEAD`). Rerun each finding's 
 "blast":      [{"id": "B1", "symbol": "", "change": "", "callers": ["path:line"], "covered_by": ["test"], "where": "path:line"}],
 "findings":   [{"id": "H1", "severity": "high|medium|low", "status": "confirmed|plausible|fixed", "where": "path:10-24",
                 "invariant": "", "scenario": "", "consequence": "", "fix": "", "test": ""}],
-"evidence":   [{"ac": "AC1", "criterion": "", "command": "", "result": "pass|fail|not-run|manual"}],
-"not_checked": ["what was not checked, and why"],
+"evidence":   [{"ac": "AC1", "criterion": "", "command": "", "result": "pass|fail|not-run"}],
+"not_checked": ["what was not checked, and why: reported, never blocks the merge"],
 "verdicts":   {"H1": "accept|change|discuss"},
 "fixes":      {"H1": "minimal fix for a `change` verdict"}
 ```

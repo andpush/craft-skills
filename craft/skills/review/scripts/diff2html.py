@@ -248,7 +248,7 @@ def build(review, got, repo, raw, spec_path, editor):
                            + '<div class="legend">Highlighted: components this diff touches. Red: dependencies new in this change.</div>', count))
     if review.get("evidence"):
         rows = "".join(f'<tr><td class="id">{esc(e.get("ac", ""))}</td><td>{esc(e.get("criterion", ""))}</td>'
-                       f'<td>{f"<code>{esc(e["command"])}</code>" if e.get("command") else "manual"}</td>'
+                       f'<td>{f"<code>{esc(e["command"])}</code>" if e.get("command") else "—"}</td>'
                        f'<td>{pill(e.get("result") or "not-run", tone(e.get("result")))}</td></tr>' for e in review["evidence"])
         out.append(section("Acceptance evidence", f"<table><tr><th>AC</th><th>Criterion</th><th>Command</th><th>Result</th></tr>{rows}</table>", len(review["evidence"])))
     if review.get("not_checked"):

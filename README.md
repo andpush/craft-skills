@@ -68,7 +68,7 @@ Spend your attention on what's expensive to undo. Agents can cheaply rewrite int
    | Tier | Typical causes | What happens |
    | --- | --- | --- |
    | 🟢 | None of the below | Merges to local main by itself, unless your main checkout has uncommitted changes or isn't on main |
-   | 🟡 | New relation, files outside the spec's target, edited acceptance test, a manual AC not yet accepted, anything not checked | Waits: skim the changes view, then merge |
+   | 🟡 | New relation, files outside the spec's target, edited acceptance test | Waits: skim the changes view, then merge |
    | 🔴 | Dependency, schema or API change, wider exposure, weakened test, deviation from the spec, confirmed high finding | Waits: decide each item, then merge or send back fixes |
 
 4. **Sync.** Skills do no git pull or push on their own, so syncing stays your call. Periodically run `git pull --no-rebase`, `verify`, fix anything red, `git push`. Two changes can each pass and still fail together.

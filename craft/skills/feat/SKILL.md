@@ -65,7 +65,7 @@ Design the approach per the `sa` skill ([../sa/SKILL.md](../sa/SKILL.md)). As ne
 
 Self-review the spec with fresh eyes before declaring it ready:
 - [ ] The spec is minimal but sufficient to implement on empty context
-- [ ] Every AC has a command, or is marked manual
+- [ ] Every AC a test can show has a command
 - [ ] Every contract change states its consequence; every schema change has a migration plan
 - [ ] Doc impact is exact, or "None"
 - [ ] No contradictions between sections (e.g. scope vs. acceptance criteria)
