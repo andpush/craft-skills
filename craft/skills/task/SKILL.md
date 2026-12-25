@@ -36,15 +36,17 @@ target: <component name from .craft/architecture.yaml>
 
 **Do:** the concrete change — bullet steps if it helps.
 
-**Acceptance:** observable behavior, as commands. Tests carry the AC ID in their name; `verify` exiting 0 is implied.
+**Acceptance:** observable behavior, as commands. Tests carry the AC ID and this item's slug in their name; `verify` exiting 0 is implied.
 
 | ID | Criterion | Command |
 |---|---|---|
-| AC1 | <behavior> | `<AC command form from README.md, filter AC1_>` |
-
-**Doc impact:** the exact doc edits, if any — the only ones `build` may apply. Omit if none.
+| AC1 | <behavior> | `<AC command form from README.md, filter AC1_<slug>_>` |
 
 **Notes:** decisions resolved in this session and constraints the implementor must respect — one line each, the decision not the debate, so nothing has to be re-asked. Omit if none.
+
+## Doc impact
+
+The exact doc edits, if any — the only ones `build` may apply. Omit if none.
 ```
 
 ### 4. Report

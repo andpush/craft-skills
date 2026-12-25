@@ -37,7 +37,8 @@ of an entity), `data-copy` (a new copy of another owner's data), `external-call`
 
 ### Non-goals  *[as appropriate]*
 
-*What this explicitly does not do, and briefly why. Deferred ideas go to `.craft/draft/` at close.*
+*What this explicitly does not do, and briefly why. Name the ones the user wants kept
+as an idea; `build` files them.*
 
 ## Solution
 
@@ -113,11 +114,13 @@ safety net that locks current behavior before code moves.*
 
 ## Acceptance
 
-*The implementor's stop condition. Each test carries the AC ID in its name (`AC2_retryIsIdempotent`);
+*The implementor's stop condition. Each test carries the AC ID and this item's slug in its name
+(`AC2_checkoutRetry_isIdempotent`, in the stack's own style), because every item has an AC2;
 the command selects exactly those tests and fails if it selects none. Use the AC command form from
-`README.md`. Always implied: `verify` exits 0.*
+`README.md`. Always implied: `verify` exits 0. Start a criterion that locks existing behavior with
+`Unchanged:`; its test passes before the change too.*
 
 | ID | Criterion | Command |
 |---|---|---|
-| AC1 | <observable behavior> | `<runner filter AC1_>` |
+| AC1 | <observable behavior> | `<runner filter AC1_<slug>_>` |
 | AC2 | <behavior a test can't show> | — |

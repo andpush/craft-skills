@@ -15,6 +15,7 @@ is still incomplete. Without an item it reviews the branch against main.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import subprocess
@@ -160,6 +161,15 @@ def find_item(repo: Path, arg: str | None) -> Path | None:
     return hits[0]
 
 
+def standalone_file(repo: Path, ref: str, head: str) -> Path:
+    """Where a review without an item lives: one file per repository and branch, or per commit when detached."""
+    common = Path(git(repo, "rev-parse", "--path-format=absolute", "--git-common-dir").strip())  # shared by worktrees
+    branch = git(repo, "rev-parse", "--abbrev-ref", ref).strip()
+    name = head[:12] if branch in ("", "HEAD") else branch.replace("/", "__")
+    key = hashlib.sha256(str(common).encode()).hexdigest()[:6]
+    return Path(tempfile.gettempdir()) / "craft-reviews" / f"{common.parent.name}-{key}" / f"{name}.review.json"
+
+
 def read_item(path: Path) -> dict:
     fm, body = split_frontmatter(path.read_text(encoding="utf-8"))
     impact = re.search(r"^#+\s*Doc impact\s*$(.*?)(?=^#+\s|\Z)", body, re.M | re.S | re.I)
@@ -182,24 +192,23 @@ def raw_at(repo: Path, ref: str, rel: str = ARCHITECTURE_FILE) -> dict | None:
     return raw if isinstance(raw, dict) and isinstance(raw.get("components"), list) else None
 
 
-def triggers_of(raw: dict | None) -> dict[str, list[str]]:
-    """Built-in globs, the file's review_triggers, and what it implies: API specs, store paths, rule checks."""
+def triggers_of(*raws: dict | None) -> dict[str, list[str]]:
+    """Built-in globs, each file's review_triggers, and what it implies: API specs, store paths, rule checks."""
     out = {k: list(v) for k, v in DEFAULT_TRIGGERS.items()}
-    if not raw:
-        return out
 
     def add(kind: str, globs) -> None:
         have = out.setdefault(str(kind), [])
         have.extend(g for g in globs if g not in have)
 
-    for kind, globs in (raw.get("review_triggers") or {}).items():
-        add(kind, as_list(globs))
-    comps = raw["components"]
-    stores = [*(raw.get("datastores") or []), *(s for c in comps for s in c.get("datastores") or [])]
-    surfaces = [s for c in comps for f in ("endpoints", "ui_endpoints") for s in (c.get(f) or {}).values()]
-    add("api", [s["spec"] for s in surfaces if s.get("spec")])
-    add("schema", [f"{s['source_path'].rstrip('/')}/**" for s in stores if s.get("source_path")])
-    add("arch-check", [r["check"] for r in raw.get("rules") or [] if r.get("check")])
+    for raw in filter(None, raws):
+        for kind, globs in (raw.get("review_triggers") or {}).items():
+            add(kind, as_list(globs))
+        comps = raw["components"]
+        stores = [*(raw.get("datastores") or []), *(s for c in comps for s in c.get("datastores") or [])]
+        surfaces = [s for c in comps for f in ("endpoints", "ui_endpoints") for s in (c.get(f) or {}).values()]
+        add("api", [s["spec"] for s in surfaces if s.get("spec")])
+        add("schema", [f"{s['source_path'].rstrip('/')}/**" for s in stores if s.get("source_path")])
+        add("arch-check", [r["check"] for r in raw.get("rules") or [] if r.get("check")])
     return out
 
 
@@ -290,6 +299,8 @@ def structure_changes(old: dict | None, new: dict | None) -> tuple[list, list[st
             out.append(("red", f"arch-check: rule {r['rule']} removed"))
         elif (r.get("level", "must") == "must" and n.get("level", "must") != "must") or (r.get("check") and not n.get("check")):
             out.append(("red", f"arch-check: rule {r['rule']} weakened"))
+        elif r.get("check") and n["check"] != r["check"]:
+            out.append(("red", f"arch-check: rule {r['rule']} check moved: {r['check']} -> {n['check']}"))
     return out, new_edges
 
 
@@ -377,11 +388,11 @@ def gate_files(repo: Path, *refs: str) -> set[str]:
     return out
 
 
-def diff_triggers(repo: Path, base: str, head: str, raw: dict | None, item: dict | None, ac_commit: str | None) -> list:
+def diff_triggers(repo: Path, base: str, head: str, was: dict | None, raw: dict | None, item: dict | None, ac_commit: str | None) -> list:
     out = []
     diff = parse_diff(git(repo, "diff", "--no-color", "-U0", base, head))
     files = changed_files(repo, base, head)
-    triggers, units = triggers_of(raw), units_of(raw)
+    triggers, units = triggers_of(was, raw), units_of(raw)  # was: a change can't unprotect its own files
     gate = gate_files(repo, base, head)
 
     for status, path in files:
@@ -490,21 +501,20 @@ def main() -> None:
     elif item_path:
         out = item_path.with_name(f"{item_path.stem}.review.json")
     else:
-        branch = git(repo, "rev-parse", "--abbrev-ref", head).strip().replace("/", "-")
-        out = Path(tempfile.gettempdir()) / "craft-reviews" / f"{branch}.review.json"
+        out = standalone_file(repo, args.head, head)
     r = json.loads(out.read_text(encoding="utf-8")) if out.exists() else {
         "deviations": [], "contracts": [], "blast": [], "findings": [], "evidence": [],
         "not_checked": ["code-review: not run", "security-review: not run"]
                        + [f"{x['rule']} (no check): {x['statement']}" for x in (raw or {}).get("rules") or [] if not x.get("check")],
         "verdicts": {},
     }
-    have = {e.get("ac") for e in r.get("evidence", [])}
-    acs = (item or {}).get("acs", [])
-    r.setdefault("evidence", []).extend({**a, "result": "not-run"} for a in acs if a["command"] and a["ac"] not in have)
-    nc = r.setdefault("not_checked", [])
-    nc += [n for a in acs if not a["command"] and (n := f"{a['ac']} has no command: {a['criterion']}") not in nc]
+    if item:  # a result holds only for the criterion and command it was run for
+        had = {(e.get("ac"), e.get("criterion"), e.get("command")): e for e in r.get("evidence", [])}
+        r["evidence"] = [had.get(tuple(a.values())) or {**a, "result": "not-run"} for a in item["acs"] if a["command"]]
+        r["not_checked"] = [n for n in r.get("not_checked", []) if not re.match(r"AC\d+ has no command: ", n)] \
+            + [f"{a['ac']} has no command: {a['criterion']}" for a in item["acs"] if not a["command"]]
 
-    triggers = changes + diff_triggers(repo, base, head, raw, item, ac_commit)
+    triggers = changes + diff_triggers(repo, base, head, was, raw, item, ac_commit)
     reasons = triggers + content_reasons(r, {w.split(':', 1)[0] for _, w in triggers})
     r["triggers"] = [{"tier": t, "what": w} for t, w in sorted(reasons, key=lambda x: x[0] != "red")]
     tiers = {t["tier"] for t in r["triggers"]}

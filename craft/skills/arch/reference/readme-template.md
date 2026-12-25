@@ -21,7 +21,7 @@ Invariants: `<rule id>` <what it forbids>; <other things no one may break, e.g. 
 
 ## Commands
 
-- verify: `<…>` · AC: `<runner filter AC1_>`   ← `guard` sets these
+- verify: `<…>` · AC command: `<runner filter AC1_<slug>_>`   ← `guard` sets these
 - `<component>`: build `<…>` · test `<…>` · run `<…>`
 
 ## Craft

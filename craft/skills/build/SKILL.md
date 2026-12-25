@@ -43,11 +43,11 @@ A `change` verdict in the review file means a `review walk` sent the item back. 
 Skip for `task` items: their tests come with the code.
 
 A subagent gets only the item path, `README.md` and this brief:
-- Write a test for each AC that has a command, named `AC<n>_<behavior>` so the command selects it.
+- Write a test for each AC that has a command, named `AC<n>_<slug>_<behavior>` so the command selects it.
 - Test behavior through public interfaces, as the criterion states it.
 - No production code. In a compiled language, a compile error on a symbol the spec names counts as failing.
 
-Then run each AC command yourself. Each must fail, on an assertion or on that missing symbol — not on a typo or a harness error. A test that already passes is vacuous or the behavior exists: give the subagent one try to fix it, otherwise note it for the report. Commit:
+Then run each AC command yourself. Each must fail, on an assertion or on that missing symbol — not on a typo or a harness error. The exception is a criterion marked `Unchanged:`, whose test must pass now and after. Any other test that already passes is vacuous or the behavior exists: give the subagent one try to fix it, otherwise note it for the report. Commit:
 
 ```bash
 git commit -m "test: acceptance tests for <item>"
@@ -74,7 +74,7 @@ Run the `simplify` skill on `main...HEAD` and commit its fixes. Then run `verify
 
 ### 6. Review
 
-Spawn a fresh subagent with: "Run the `review` skill for item `.craft/ready/<item>.md` on branch `craft/<item>`, base `<merge-base>`, head `<sha>`. Report the tier, the red reasons and a fix list." It writes `.craft/ready/<item>.review.json` and commits its counterexample tests.
+Spawn a fresh subagent with: "Run the `review` skill for item `.craft/ready/<item>.md` on branch `craft/<item>`, base `<merge-base>`, head `<sha>`. Report the tier, the red reasons and a fix list; don't open the changes view." It writes `.craft/ready/<item>.review.json` and commits its counterexample tests.
 
 - **Fix:** what has a clear fix — confirmed findings, failing ACs, deviations, architecture violations. The implementer gets the fix list (ID → fix) and makes the counterexample tests green without editing them.
 - **Leave to the human:** contract decisions, plausible findings, anything that changes the spec. When the human decides one, amend the item in the branch first — Review Brief contracts, an AC row for the new behavior — and commit (`spec: <item> — <decision>`); then it's a fix like the others.
@@ -83,7 +83,7 @@ Spawn a fresh subagent with: "Run the `review` skill for item `.craft/ready/<ite
 ### 7. Close in the branch
 
 1. Write the ADRs the item agreed to, in the format of [../sa/reference/adr.md](../sa/reference/adr.md).
-2. File an idea (`.craft/draft/idea-<slug>.md`) for each piece of deferred work and each temporary flag or adapter, with its removal condition.
+2. File an idea (`.craft/draft/idea-<slug>.md`) for each temporary flag or adapter, with its removal condition, and for each deferral the item says to keep. Other deferred work only goes in the report.
 3. Commit these without the review file (`docs: <item> ADRs and ideas`), then rerun the review script without `--base` so the tier covers them too:
    ```bash
    uv run --quiet <this-skill-dir>/../review/scripts/review.py .craft/ready/<item>.md
@@ -120,7 +120,7 @@ Each item is one merge commit, never squashed, so the AC commit stays reachable 
 
 ### 10. Report
 
-Per item: the tier and red reasons, the branch and worktree, and what needs the human — `review walk` if it's waiting, what wasn't checked. For `build all`, end with: merged, waiting, blocked, left.
+Per item: the tier and red reasons, the branch and worktree, and what needs the human — `review walk` if it's waiting, what wasn't checked, what was deferred. For `build all`, end with: merged, waiting, blocked, left.
 
 ## Fail
 

@@ -269,7 +269,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file")
     ap.add_argument("--spec", help="the item's spec (default: found by item name)")
-    ap.add_argument("--repo", help="git repo (default: the review file's repo)")
+    ap.add_argument("--repo", help="git repo (default: the review file's, else the current one)")
     ap.add_argument("--editor", default=os.environ.get("CRAFT_EDITOR", "vscode"), choices=["vscode", "cursor", "idea", "none"],
                     help="file:line links open in this editor")
     ap.add_argument("--out", help="output file (default: <tmp>/craft-views/)")
@@ -278,7 +278,7 @@ def main():
 
     path = Path(args.file).resolve()
     review = json.loads(path.read_text(encoding="utf-8"))
-    repo = Path(args.repo).resolve() if args.repo else rv.repo_root(path.parent)
+    repo = Path(args.repo).resolve() if args.repo else rv.repo_root(path.parent) or rv.repo_root(Path.cwd())
     if not repo:
         sys.exit(f"{path} is not in a git repository; pass --repo")
     name = review.get("item") or path.name.removesuffix(".review.json")

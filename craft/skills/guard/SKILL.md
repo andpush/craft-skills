@@ -9,7 +9,7 @@ Needs `.craft/architecture.yaml`; without it, offer `arch` first. No build manif
 
 ## 1. `verify`
 
-One command that runs build, lint, tests and the checks below, and exits non-zero on any failure. Reuse the project's scripts and add only the wiring. Record it under Commands in `README.md`: `verify: <command>` and `AC command: <runner> <filter AC1_>`. Some runners pass when a filter matches nothing: wrap those so zero tests fail.
+One command that runs build, lint, tests and the checks below, and exits non-zero on any failure. Reuse the project's scripts and add only the wiring. Record it under Commands in `README.md`: `verify: <command>` and `AC command: <runner> <filter AC1_<slug>_>`; the item's slug keeps other items' AC1 out. Some runners pass when a filter matches nothing: wrap those so zero tests fail.
 
 ## 2. Architecture check
 

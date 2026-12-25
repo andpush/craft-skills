@@ -59,7 +59,7 @@ Run every AC command and record `pass` or `fail`.
 Rerun the script, and resolve every `incomplete` line, or state why in `not_checked`. Don't fix the code: fixes belong to `build` or the user. Then open the changes view:
 
 ```bash
-uv run --quiet <this-skill-dir>/scripts/diff2html.py <item>.review.json
+uv run --quiet <this-skill-dir>/scripts/diff2html.py <the review file step 1 printed>
 ```
 
 Flags: `--help`.
@@ -70,13 +70,13 @@ Report in at most 8 lines: the tier, the red reasons, and what needs the human.
 
 Works from any checkout. The human doesn't need to know about branches or worktrees.
 
-**The queue.** For each `craft/*` branch, read `git show craft/<item>:.craft/ready/<item>.review.json`. No review file means it's still building: skip it. List what's left, one line each: tier, item, why (`triggers`, or `blocked:` from the item). Take 🔴 and blocked items first, then 🟡, then 🟢.
+**The queue.** For each `craft/*` branch, read the item and its `<item>.review.json` with `git show craft/<item>:.craft/ready/…`. No review file and no `blocked:` line means it's still building: skip it. List what's left, one line each: tier, item, why (`triggers`, or `blocked:` from the item). Take 🔴 and blocked items first, then 🟡, then 🟢.
 
 **Each item.** Find its worktree in `git worktree list`, or `git worktree add ../<repo>-<item> craft/<item>`. Run git there with `git -C <worktree>`, and open the changes view from `<worktree>/.craft/ready/<item>.review.json`. Then, by tier:
 
 - **🟢 green:** say it's clean. Ask: merge / skip.
 - **🟡 yellow:** summarize the triggers and what wasn't checked in at most six lines. Ask: merge / walk through it / send back / skip.
-- **🔴 red, or blocked:** give the `blocked:` reason if any, then walk through it.
+- **🔴 red, or blocked:** give the `blocked:` reason if any, then walk through it. No review file: the build stopped before review, so there is nothing to walk. Settle the reason with the human, amend the item in the branch if that changes it, and treat it as sent back.
 
 **Walking through an item.** In order: data model & API contracts → deviations → other contracts → confirmed findings → blast radius (uncovered first) → plausible findings.
 
@@ -100,7 +100,7 @@ After the last item, report what merged, what went back and what was skipped, an
 
 ## Re-review after a fix
 
-Read only the fix diff (`git diff <reviewed head>..HEAD`). Rerun each finding's test: green → `fixed`, still red → keep it and say why. Run step 2's reviewers (effort `medium`) and step 3's lenses on the fix diff; new problems get new IDs. Then rerun the script without `--base`, so the tier still covers the whole change.
+Read only the fix diff (`git diff <reviewed head>..HEAD`). Rerun the AC commands and each finding's test: green → `fixed`, still red → keep it and say why. Run step 2's reviewers (effort `medium`) and step 3's lenses on the fix diff; new problems get new IDs. Then rerun the script without `--base`, so the tier still covers the whole change.
 
 ## review.json — your fields
 
