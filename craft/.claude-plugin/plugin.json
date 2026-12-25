@@ -1,7 +1,7 @@
 {
   "name": "craft",
   "description": "Distilled engineering workflow — idea to production: prod (define the product), arch (the architecture model), guard (the verify gate and architecture checks), feat/task (frame build-ready work into the queue), build (execute on a branch), review (risk-tiered, guided change review).",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "author": {
     "name": "Andrei Pushkin",
     "email": "[RESTRICTED]"
