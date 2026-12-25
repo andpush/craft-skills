@@ -245,9 +245,8 @@ def build(review, got, repo, raw, spec_path, editor):
     if raw and raw.get("components"):
         edges = [tuple(x.strip() for x in e.split("->", 1)) for e in review.get("new_edges", []) if "->" in e]
         count = f"{len(edges)} new edge{'s' * (len(edges) > 1)}" if edges else None
-        am = arch2html.Architecture(raw)
-        out.append(section("Architecture impact", arch2html.mermaid(arch2html.impact_map(am, got["changed"], edges))
-                           + arch2html.impact_legend(am, got["changed"], edges, "components this diff touches"), count))
+        impact = arch2html.Impact(arch2html.Architecture(raw), got["changed"], {e: ("", False) for e in edges})
+        out.append(section("Architecture impact", impact.html("Touched by this diff"), count))
     if review.get("evidence"):
         rows = "".join(f'<tr><td class="id">{esc(e.get("ac", ""))}</td><td>{esc(e.get("criterion", ""))}</td>'
                        f'<td>{f"<code>{esc(e["command"])}</code>" if e.get("command") else "—"}</td>'

@@ -37,9 +37,12 @@ def section(title, body, count=None, open=True, anchor=None):
             f"<summary><h2>{esc(title)}{badge}</h2></summary>{body}</details>")
 
 
+def fill(title, body):
+    return TEMPLATE.read_text(encoding="utf-8").replace("{{TITLE}}", esc(title)).replace("{{BODY}}", body)
+
+
 def write(title, body, name, out=None, show=True):
     """Fill the template, write to a temp dir unless `out` is given, print the path, open it."""
-    page = TEMPLATE.read_text(encoding="utf-8").replace("{{TITLE}}", esc(title)).replace("{{BODY}}", body)
     if out:
         path = Path(out)
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -47,7 +50,7 @@ def write(title, body, name, out=None, show=True):
         folder = Path(tempfile.gettempdir()) / "craft-views"
         folder.mkdir(exist_ok=True)
         path = folder / f"{name}.html"
-    path.write_text(page, encoding="utf-8")
+    path.write_text(fill(title, body), encoding="utf-8")
     print(path)
     if show:
         webbrowser.open(path.resolve().as_uri())

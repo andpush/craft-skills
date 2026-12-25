@@ -5,13 +5,18 @@
 # ///
 """Render a spec as one HTML page in a temp folder, so a human can check the plan.
 
-The page reads top-down for someone new to the context: the goal in a line, what needs the reader,
-the brief as label → point rows, a map of the system with the changed parts lit, contract cards,
-the acceptance table. Everything else is folded under "Details for the build".
+The page reads top-down for someone new to the context: the goal in a line, the brief as label → point
+rows, a map of the system with the changed parts lit, contract cards, the acceptance table. Everything
+else is folded under "Details for the build". On the right, a tick per part the reader approves and
+their comments on selected text. The script waits until they submit, then prints `Approved: <item>` or
+the comments.
 
-Usage: uv run spec2html.py .craft/draft/<item>.md [--no-open] [--out FILE]
+Usage: uv run spec2html.py .craft/draft/<item>.md [--no-open]
+       uv run spec2html.py .craft/draft/<item>.md --out FILE     # a read-only page, no waiting
 """
 import argparse
+import hashlib
+import json
 import re
 import subprocess
 import sys
@@ -21,8 +26,9 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "arch" / "scripts"))
 import arch2html  # noqa: E402 — the component map
-from html_utils import esc, inline, md, pill, section, write  # noqa: E402
+from html_utils import esc, fill, inline, md, pill, section, write  # noqa: E402
 from md_utils import split_frontmatter, split_sections  # noqa: E402
+from review_server import serve  # noqa: E402
 
 ARCHITECTURE_FILE = ".craft/architecture.yaml"
 KEY_KINDS = {"schema", "data-writer", "data-copy", "api", "event"}
@@ -97,35 +103,29 @@ def contract_cards(text):
     return len(cards), out
 
 
-def affected(text, known):
-    """'Affected components & files' as [{name, kind, new, files}], or None if it isn't that list.
-    The kind is the author's note after the name (`- **core** (new module)`), else derived from the files."""
+LINK = re.compile(r"`?(->|-x)\s*([\w.-]+)`?\s*[:—-]*\s*(.*)", re.S)
+
+
+def changed_components(text):
+    """'Changed components' as [{name, inside, change, new, links, extra}], or None if it isn't that list.
+    `- **core** (what changes)`; `- **voice** [its main parts] (new: what it does)` for a new component. Nested: `-> other: how` adds or
+    alters a link, `-x other` removes one; anything else is `extra`, which the map can't show."""
     out = []
     for head, body in bullets(text) or []:
-        m = re.match(r"\*\*(.+?)\*\*\s*(.*)", head)
+        m = re.match(r"\*\*(.+?)\*\*\s*(?:\[([^\]]*)\])?\s*(.*)", head, re.S)
         if not m:
             return None
-        name, note = m[1].strip(), m[2].strip(" -—:()")
-        files = bullets(body) or []
-        is_new = note.lower().startswith("new") or bool(known and name not in known)
-        if not note:
-            added = sum(bool(re.search(r"(^|[:—-]\s*)new\b", h, re.I)) for h, _ in files)
-            changed = len(files) - added
-            note = " · ".join(x for x in (f"{added} new" if added else "", f"{changed} changed" if changed else "") if x)
-            note += f" file{'s' * (len(files) > 1)}" if files else ""
-        out.append({"name": name, "kind": note, "new": is_new, "files": files})
+        change = re.sub(r"^\((.*)\)$", r"\1", m[3].strip(" -—:"), flags=re.S).strip()
+        new = re.match(r"new\s*(?::\s*|$)", change, re.I)
+        links, extra = {}, []
+        for h, b in bullets(body) or []:
+            link = LINK.match(h)
+            if link:
+                links[(m[1].strip(), link[2])] = (" ".join([link[3], *b.split()]).strip().replace("`", ""), link[1] == "-x")
+            else:
+                extra.append(h)
+        out.append({"name": m[1].strip(), "inside": as_items((m[2] or "").replace("`", "")), "change": change[new.end():] if new else change, "new": bool(new), "links": links, "extra": extra})
     return out or None
-
-
-def file_cards(items, targets):
-    """One card per component; targets bright, its change kind next to the name."""
-    cards = []
-    for c in items:
-        tone = "hit" if c["name"] in targets or c["new"] else "ctx"
-        files = "".join(f"<li>{inline(h)}{md(b) if b else ''}</li>" for h, b in c["files"])
-        cards.append(f'<div class="fcard {tone}"><div class="item-head"><b>{esc(c["name"])}</b>'
-                     f'{pill(c["kind"], "yellow" if c["new"] else "") if c["kind"] else ""}</div><ul class="files">{files}</ul></div>')
-    return f'<div class="fcards">{"".join(cards)}</div>'
 
 
 def repo_root(start):
@@ -161,17 +161,33 @@ class Spec:
         return None
 
 
-def page_body(path):
+def review_panel(checks, unsettled, state, revision):
+    """The right-hand ticks and comments. A tick is kept per part and its text, so a revision clears only what changed."""
+    rows = "".join(f'<li><label><input type="checkbox" value="{key}"></label><a href="#{anchor}">{esc(label)}</a></li>'
+                   for anchor, label, key in checks)
+    data = json.dumps({**state, "revision": revision}, ensure_ascii=False).replace("<", "\\u003c")
+    return (f'<aside class="checks"{" data-unsettled" if unsettled else ""}><h3>Your review</h3><ul>{rows}</ul>'
+            f'<ul class="comments"></ul><button class="submit" disabled>Approve</button><p></p></aside>'
+            f'<script type="application/json" id="review-state">{data}</script>'
+            f'<script>{Path(__file__).with_name("review.js").read_text(encoding="utf-8")}</script>')
+
+
+def tick_key(anchor, text):
+    return f"{anchor}:{hashlib.sha256(text.encode()).hexdigest()[:12]}"
+
+
+def page_body(path, state=None, revision=None):
+    """(title, html, tick keys needed to approve or None if unsettled, what the change map lacks).
+    Without `state` the page is read-only."""
     spec = Spec(path)
     fm = spec.fm
     targets = as_items(fm.get("target"))
-    new_links = [tuple(x.strip() for x in e.split("->", 1)) for e in as_items(fm.get("new_links")) if "->" in e]
 
     brief_md = spec.take(r"review brief") or ""
     brief = labeled(brief_md)
     acceptance = spec.take(r"acceptance")
     questions = spec.take_sub(r"open questions?")
-    files_md = spec.take_sub(r"affected components")
+    components_md = spec.take_sub(r"(changed|affected) components")
 
     def pop(name):
         return brief.pop(name)[1] if brief and name in brief else None
@@ -188,21 +204,16 @@ def page_body(path):
         meta.append(f'<span class="muted">updated {esc(fm["updated"])}</span>')
     out = [f'<header class="narrow"><div class="kicker">Spec review</div><h1>{esc(spec.title or path.name)}</h1>'
            + (f'<div class="lead">{md(goal)}</div>' if goal else "")
-           + f'<div class="meta">{"".join(meta)}</div></header><main class="narrow">']
+           + f'<div class="meta">{"".join(meta)}</div></header><main class="narrow{" with-checks" if state else ""}"><div>']
 
-    # what needs the reader
-    n_contracts, contracts_html = contract_cards(contracts_md) if contracts_md else (0, "")
-    asks = [f"<li><b>Blocked:</b> {esc(fm['blocked'])}</li>"] if fm.get("blocked") else []
+    # unsettled: shown first, and the page can't be approved
+    unsettled = [f"<li><b>Blocked:</b> {esc(fm['blocked'])}</li>"] if fm.get("blocked") else []
     if questions:
-        asks += [f"<li>{inline(h)}{md(b) if b else ''}</li>" for h, b in bullets(questions) or []] \
+        unsettled += [f"<li>{inline(h)}{md(b) if b else ''}</li>" for h, b in bullets(questions) or []] \
             or [f"<li>{md(questions)}</li>"]
-    if n_contracts:
-        asks.append(f'<li>Check the <a href="#contracts">{n_contracts} contract change{"s" * (n_contracts > 1)}</a>:'
-                    " they outlive the code.</li>")
-    if acceptance:
-        asks.append('<li>Confirm the <a href="#acceptance">acceptance criteria</a> say what "done" means.</li>')
-    if asks:
-        out.append(f'<div class="card asks"><h2>What this needs from you</h2><ul>{"".join(asks)}</ul></div>')
+    if unsettled:
+        out.append(f'<div class="problems warn"><b>Settle before approving</b><ul>{"".join(unsettled)}</ul></div>')
+    checks = []  # (anchor, label, source text): what the reader ticks off
 
     # the brief as label → point rows
     rows = f"<dt>Approach</dt><dd>{md(approach)}</dd>" if approach else ""
@@ -210,28 +221,43 @@ def page_body(path):
     if brief is None and brief_md:
         rows = f'<dd class="full">{md(brief_md)}</dd>'
     if rows:
-        out.append(f'<div class="card brief"><h2>In short</h2><dl class="rows">{rows}</dl></div>')
+        out.append(f'<div class="card brief" id="brief"><h2>In short</h2><dl class="rows">{rows}</dl></div>')
+        checks.append(("brief", "Approach, decisions, risks", tick_key("brief", brief_md)))
     if diagram:
         out.append(section("How it works", md(diagram)))
 
-    # the change map: the system in gray, the changed parts lit, the files under each component
+    # the change map: what is new, what changes and through which links
     arch_file = (repo_root(path.parent) or path.parent) / ARCHITECTURE_FILE
     m = arch2html.Architecture(yaml.safe_load(arch_file.read_text(encoding="utf-8")) or {}) if arch_file.exists() else None
-    known = {*m.components, *m.root_modules, *m.externals} if m else set()
-    items = affected(files_md, known) if files_md else None
-    kinds = {c["name"]: c["kind"] for c in items or [] if c["kind"]}
-    map_html = ""
+    items = changed_components(components_md) if components_md else None
+    changes = {c["name"]: c["change"].replace("`", "") for c in items or [] if c["change"]}
+    links = {k: v for c in items or [] for k, v in c["links"].items()}
+    inside = {c["name"]: c["inside"] for c in items or [] if c["inside"]}
+    map_html, gaps = "", []
     if m and m.components:
-        map_html = arch2html.mermaid(arch2html.impact_map(m, targets, new_links, kinds=kinds)) \
-            + arch2html.impact_legend(m, targets, new_links)
-    files_html = (file_cards(items, targets) if items else f'<div class="card">{md(files_md)}</div>') if files_md else ""
-    if map_html or files_html:
-        out.append(section("What changes where", map_html + (f"<h3>Files</h3>{files_html}" if files_html else "")))
+        impact = arch2html.Impact(m, targets, links, changes, inside)
+        map_html = impact.html()
+        gaps = [f"{t}: say what changes in it, `- **{t}** (<what changes>)`" for t in targets if t not in changes]
+        gaps += [f"{c['name']}: not in `target:`, so the map leaves it out; add it there or drop it" for c in items or [] if c["name"] not in targets]
+        gaps += [f"{c['name']}: only links go under a component; drop `{x[:60]}`" for c in items or [] for x in c["extra"]]
+        gaps += [f"{n}: new; name its main parts, `- **{n}** [<part>, <part>] (new: <what it does>)`"
+                 for k, n in sorted(impact.new) if k == "c" and n not in inside]
+        gaps += [f"{n}: new, but linked to nothing; add `-> <component or external>: <protocol>: <actions>`" for n in impact.unlinked()]
+        gaps += [f"{a} -> {b}: label it `<protocol>: <actions>`, e.g. `https: speech to text and back`"
+                 for (a, b), (label, removed) in links.items() if not removed and not re.match(r"[^:]+:\s+\S", label)]
+    if components_md and not (map_html and items):  # nothing to draw it on, or not the expected list
+        map_html += f'<div class="card">{md(components_md)}</div>'
+    if map_html:
+        out.append(section("Changed components", map_html, anchor="map"))
+        checks.append(("map", "Changed components", tick_key("map", f"{components_md} {targets}")))
 
-    if contracts_html:
+    if contracts_md:
+        n_contracts, contracts_html = contract_cards(contracts_md)
         out.append(section("Contract changes", contracts_html, n_contracts, anchor="contracts"))
+        checks.append(("contracts", f"Contract changes ({n_contracts})", tick_key("contracts", contracts_md)))
     if acceptance:
         out.append(section("Acceptance: when it's done", f'<div class="card">{md(acceptance)}</div>', anchor="acceptance"))
+        checks.append(("acceptance", "Acceptance", tick_key("acceptance", acceptance)))
 
     # everything else, folded
     rest = [(f'{s["title"]} · {t}' if t and s["title"] else t or s["title"] or "Notes", body)
@@ -240,19 +266,34 @@ def page_body(path):
         out.append('<h2 class="fold-head">Details for the build</h2>'
                    '<p class="muted">What the builder needs. Open only what you want to check.</p>')
         out += [section(t, f'<div class="card">{md(body)}</div>', open=False) for t, body in rest]
-    out.append(f'</main><footer class="narrow">{esc(path)}</footer>')
-    return spec.title or path.stem, "".join(out)
+    panel = review_panel(checks, bool(unsettled), state, revision) if state else ""
+    out.append(f'</div>{panel}</main><footer class="narrow">{esc(path)}</footer>')
+    return spec.title or path.stem, "".join(out), None if unsettled else [key for _, _, key in checks], gaps
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file")
-    ap.add_argument("--out", help="output file (default: <tmp>/craft-views/)")
+    ap.add_argument("--out", help="write a read-only page here instead of waiting for a review")
     ap.add_argument("--no-open", action="store_true")
     args = ap.parse_args()
     path = Path(args.file).resolve()
-    title, body = page_body(path)
-    write(f"spec: {title}", body, f"spec-{path.stem}", args.out, not args.no_open)
+    title, body, _, gaps = page_body(path)
+    if args.out:
+        write(f"spec: {title}", body, f"spec-{path.stem}", args.out, not args.no_open)
+        return
+
+    if gaps:
+        sys.exit("The change map is incomplete. Under 'Changed components':\n- " + "\n- ".join(gaps))
+
+    def render(state, revision):
+        title, body, keys, _ = page_body(path, state, revision)
+        return fill(f"spec: {title}", body), keys
+
+    try:
+        print(serve(path, render, not args.no_open))
+    except KeyboardInterrupt:
+        sys.exit("Stopped without a verdict; ticks and comments are kept.")
 
 
 if __name__ == "__main__":

@@ -4,24 +4,27 @@ updated: YYYY-MM-DD
 target: <components this changes, comma-separated: names from .craft/architecture.yaml, or new ones>
 # priority: high   # optional; the queue takes high first, then by created
 # depends_on: [feat-YYYYMMDD-<slug>]   # optional; built only after these are in .craft/done/
-# new_links: [<from> -> <to>]   # optional; dependencies this change adds, drawn bright on the change map
 ---
 
 # <Title>
 
+*Name what's new, in the user's words: "Voice gateway", not "Voice gateway: local voice front door over
+the core". No subtitle, no synonyms, nothing the reader would assume anyway.*
+
 ## Review Brief
 
-*The decision surface a human approves from — the spec page shows it first.*
+*What a human approves from, reading cold. Plain words: what changes and what it costs. Say each thing
+once and keep only what the reader might object to; libraries, class names, parameters and settings go
+to Solution.*
 
-- **Goal:** what is done and why, in a line.
-- **Approach:** the solution in a sentence.
-- **Diagram:** a flow/sequence/component sketch a reviewer grasps at a glance (Mermaid, or ASCII <120 chars). For any non-trivial change.
+- **Goal:** who can do what afterwards, in a line.
+- **Approach:** how it works, in a sentence someone outside the code understands.
+- **Diagram:** the main flow in a few plainly named boxes (Mermaid, or ASCII <120 chars). For any non-trivial change; the detailed one goes to Architecture.
 - **Contract changes:** *[if any — one per item, nothing else nested here]*
   - C1 schema: `<what>` — <consequence: migration, compatibility, rollback>
   - C2 api: `<what>` — <consequence: who breaks, versioning>
-- **Key decisions:** one line each; details below.
-- **Impact:** components / data / API touched.
-- **Risks:** the main risk, and what's explicitly not done.
+- **Key decisions:** the ones the reader might make differently: the choice and what it gives up, a line each.
+- **Risks:** what could go wrong, and anything left out that the reader would expect.
 
 *Contract kinds: `dependency` (new or upgraded), `schema`, `api`, `event`, `data-writer` (a new writer
 of an entity), `data-copy` (a new copy of another owner's data), `external-call`, `config`.*
@@ -56,14 +59,17 @@ state for a lifecycle, ER with owners for data.*
 *One line per decision; rejected approaches say why. Mark the ones that need an ADR —
 `ADR: <slug>` — `build` writes them at close in the format of `sa/reference/adr.md`.*
 
-### Affected components & files
+### Changed components
 
-*Not exhaustive: the build may discover more. Group by component. The note in parentheses is the
-change kind, a few words shown on the change map: `new`, `new module: <m>`, `refactor`, `api change`,
-`config`, `deps`. Without it the map shows file counts.*
+*Drawn as the change map, so write for the reader: what changes in each component, what it now talks to
+and how. No files: the build finds them. A link is `<protocol>: <actions>`; the caller's side
+only, not what the other end does with it.*
 
-- **<component>** (<change kind>)
-  - `<path>` — <briefly: changes; start with "new" for a new file>
+- **<component>** (<what to change, tersely: "add OpenRouter behind the LLM interface", not "refactor">)
+  - `-> <component or external>`: <a link added or altered: "in-process call: question → answer", "https: speech to text and back">
+  - `-x <component or external>` <a link removed>
+- **<new component>** [<main parts: libraries or modules>] (new: <what it does>)
+  - `-> …`
 
 ### API contracts *[as appropriate]*
 
@@ -104,10 +110,6 @@ safety net that locks current behavior before code moves.*
 `.craft/architecture.yaml` — the only doc edits `build` may apply. "None" when none.*
 
 - `.craft/architecture.yaml`: <e.g. orders.uses += notify>
-
-### Open questions *[if any]*
-
-*Non-blocking ones only — a blocking question keeps the spec in `.craft/draft/`.*
 
 ## Acceptance
 

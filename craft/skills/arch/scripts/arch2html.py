@@ -183,65 +183,124 @@ def system_map(m):
 
 
 IMPACT_CLASSES = [
-    "  classDef ctx fill:#f3f4f6,stroke:#c9ccd2,color:#8a8f98",
-    "  classDef ctxext fill:#f3f4f6,stroke:#c9ccd2,stroke-dasharray:5 4,color:#8a8f98",
-    "  classDef hit fill:#ffd166,stroke:#e07a00,stroke-width:3px,color:#1a1a1a,font-weight:bold",
-    "  classDef hitnew fill:#ffd166,stroke:#e07a00,stroke-width:3px,stroke-dasharray:6 3,color:#1a1a1a,font-weight:bold",
+    "  classDef ctx fill:#f3f4f6,stroke:#c9ccd2,color:#6b7079",
+    "  classDef hit fill:#ffe3a3,stroke:#e07a00,stroke-width:3px,color:#1a1a1a",
+    "  classDef new fill:#c9f0d6,stroke:#2e7d4f,stroke-width:3px,color:#0f2e1b",
+    "  classDef outctx stroke:#a9aeb7,color:#4b5059",  # outside the system: the template fills these with hatching
+    "  classDef outnew stroke:#2e7d4f,stroke-width:3px,color:#0f2e1b",
 ]
 IMPACT_LIMIT = 12  # above this many nodes, show only the changed ones and their neighbours
+LINK_COLORS = {"new": "#2e9e5b", "changed": "#e07a00", "removed": "#dc2626"}
 
 
-def impact_graph(m, changed=(), new_edges=(), limit=IMPACT_LIMIT):
-    """(nodes shown, edges shown, all node count) for the impact map. Unknown names in `changed` are new."""
-    known = [*m.components, *m.root_modules, *m.externals]
-    new = [n for n in [*changed, *(x for e in new_edges for x in e)] if n not in known]
-    names = list(dict.fromkeys([*known, *new]))
-    deps = {(comp, str(ref).split()[0].split(".")[0]) for comp in m.components for _, h in m.holders(comp)
-            for ref in [*as_list(h.get("uses")), *as_list(h.get("calls"))]}
-    deps = {(a, b) for a, b in deps | set(new_edges) if a != b and a in names and b in names}
-    shown = set(names)
-    hot = set(changed) | set(new)
-    if len(names) > limit and hot:
-        shown = hot | {b for a, b in deps if a in hot} | {a for a, b in deps if b in hot}
-    nodes = [n for n in names if n in shown]
-    return nodes, sorted(e for e in deps if e[0] in shown and e[1] in shown), len(names)
+class Impact:
+    """The map of a change: components that change, what they talk to, the rest of the system in gray.
 
+    `changed`: component names; unknown ones are new. `links`: {(from, to): (label, removed?)}, the links the
+    change adds, alters or removes. `notes`: {component: what changes in it, or what a new one does}.
+    `inside`: {component: its main parts}, for components whose modules aren't in the architecture yet.
+    Nodes are (kind, name), kind c(omponent), x (external) or a(ctor): a component and an external may share a name.
+    """
 
-def impact_map(m, changed=(), new_edges=(), limit=IMPACT_LIMIT, kinds=None):
-    """The whole system in gray, `changed` components bright (dashed if new), `new_edges` (from, to) bright.
-    `kinds` maps a component to a short label of its change, shown under its name."""
-    nodes, deps, _ = impact_graph(m, changed, new_edges, limit)
-    known = {*m.components, *m.root_modules, *m.externals}
-    new_edges = set(new_edges)
+    def __init__(self, m, changed=(), links=None, notes=None, inside=None, limit=IMPACT_LIMIT):
+        self.m, self.notes, self.inside = m, notes or {}, inside or {}
+        self.changed = {("c", n) for n in changed}
+        self.known = [*(("c", n) for n in [*m.components, *m.root_modules]), *(("x", n) for n in m.externals)]
+        existing = {}  # link -> protocols
+        for comp in m.components:
+            for _, h in m.holders(comp):
+                for ref in [*as_list(h.get("uses")), *as_list(h.get("calls"))]:
+                    head, _, part = str(ref).split()[0].partition(".")
+                    b = self.node(head, comp)
+                    if b != ("c", comp) and b in self.known:
+                        existing.setdefault((("c", comp), b), []).append(self.protocol(b, part))
+        actions = self.actions()
+        self.edges = {e: (": ".join(x for x in ("/".join(p for p in dict.fromkeys(protocols) if p), ", ".join(actions.get(e, []))) if x), "")
+                      for e, protocols in existing.items()}
+        for (a, b), (label, removed) in (links or {}).items():
+            e = (self.node(a, b), self.node(b, a))
+            self.edges[e] = (label, "removed" if removed else "changed" if e in existing else "new")
+        nodes = list(dict.fromkeys([*self.known, *sorted(self.changed), *(n for e in self.edges for n in e)]))
+        self.new = {n for n in nodes if n not in self.known and n[0] != "a"}
+        hot = self.changed | self.new | {n for e, (_, state) in self.edges.items() if state for n in e}
+        self.total = len(nodes)
+        if len(nodes) > limit and hot:
+            near = {n for e in self.edges if self.changed & set(e) for n in e}
+            nodes = [n for n in nodes if n in hot | near]
+        self.nodes = nodes
+        self.edges = {e: v for e, v in sorted(self.edges.items()) if e[0] in nodes and e[1] in nodes}
 
-    def cls(n):
-        if n in changed or n not in known:
-            return "hit" if n in known else "hitnew"
-        return "ctxext" if n in m.externals else "ctx"
+    def node(self, name, other=None):
+        """`other` is the far end of the link: a component linked to its own name means the external."""
+        if name != other and (("c", name) in self.known or ("c", name) in self.changed):
+            return "c", name
+        if name in self.m.externals:
+            return "x", name
+        if name in self.m.actors:
+            return "a", name
+        return ("c", name) if ("c", name) in self.known or ("c", name) in self.changed else ("x", name)
 
-    def label(n):
-        kind = (kinds or {}).get(n) or ("new" if n not in known else "")
-        return f"{ml(n)}<br/><small>{ml(kind)}</small>" if kind else ml(n)
+    def protocol(self, to, part=""):
+        kind, name = to
+        if kind == "x":
+            return str((self.m.externals[name] or {}).get("protocol") or "").split(" ")[0]
+        c = self.m.components.get(name) or {}
+        endpoint = (c.get("endpoints") or {}).get(part) or {}
+        return str(endpoint.get("protocol") or ("in-process call" if c.get("type") == "library" else ""))
 
-    L = ["flowchart LR", *(f'  {nid("c_", n)}["{label(n)}"]:::{cls(n)}' for n in nodes)]
-    L += [f'  {nid("c_", a)} {"-- new -->" if (a, b) in new_edges else "-->"} {nid("c_", b)}' for a, b in deps]
-    L.append("  linkStyle default stroke:#c9ccd2,stroke-width:1.5px")
-    bright = [str(i) for i, e in enumerate(deps) if e in new_edges]
-    if bright:
-        L.append(f"  linkStyle {','.join(bright)} stroke:#e07a00,stroke-width:3px,color:#e07a00")
-    return "\n".join([*L, *IMPACT_CLASSES])
+    def actions(self):
+        """{link: what it does}, from the architecture's flows; asides in parentheses are dropped."""
+        out = {}
+        for steps in (self.m.d.get("flows") or {}).values():
+            for a, _, b, label in map(arrow, steps or []):
+                (a, a_part), (b, b_part) = ((r.partition(".")[0], "." in r) for r in (a, b))
+                link = self.node(a, None if a_part else b), self.node(b, None if b_part else a)
+                text = re.sub(r"\s*\([^)]*\)", "", str(label or "")).strip()
+                if text and text not in out.setdefault(link, []):
+                    out[link].append(text)
+        return {link: [*texts[:2], *(["…"] if len(texts) > 2 else [])] for link, texts in out.items()}
 
+    def unlinked(self):
+        """New components the change doesn't connect to anything."""
+        return [n for k, n in sorted(self.new) if k == "c" and not any((k, n) in e for e in self.edges)]
 
-def impact_legend(m, changed=(), new_edges=(), what="changes in this spec"):
-    nodes, _, total = impact_graph(m, changed, new_edges)
-    known = {*m.components, *m.root_modules, *m.externals}
-    gray = [n for n in nodes if n in known and n not in changed]
-    scope = f"Gray: {len(gray)} related parts of the system" \
-        + (f" (of {total}; the rest is unaffected)" if len(nodes) < total else "")
-    return (f'<div class="legend"><span class="swatch hit"></span>Bright: {what}'
-            f'{" — dashed means new" if any(n not in known for n in nodes) else ""}'
-            f'{" · bright arrows are new dependencies" if new_edges else ""}'
-            f' &nbsp; <span class="swatch ctx"></span>{scope}</div>')
+    def box(self, n):
+        kind, name = n
+        lines = [f"<b>{ml(name)}</b>"]
+        if n in self.changed:
+            parts = self.inside.get(name) or [x["module"] for x in (self.m.components.get(name) or {}).get("modules") or []]
+            if parts:
+                lines.append(f"<small>[{ml(', '.join(parts))}]</small>")
+            if self.notes.get(name):
+                lines.append(f"<small>{'' if n in self.new else 'Changes: '}{ml(self.notes[name])}</small>")
+        label = "<br/>".join(lines)
+        shape = f'(["{label}"])' if kind == "a" else f'["{label}"]'
+        tone = "new" if n in self.new else "hit" if n in self.changed else "ctx"
+        tone = f"out{tone}" if kind == "x" else tone
+        return f"  {nid(kind + '_', name)}{shape}:::{tone}"
+
+    def mermaid(self):
+        L = ["flowchart LR", *(self.box(n) for n in self.nodes)]
+        for (a, b), (label, state) in self.edges.items():
+            text = ml(": ".join(x for x in ("removed" if state == "removed" else "", label) if x))
+            line = "-.->" if state == "removed" else "-->"
+            L.append(f"  {nid(a[0] + '_', a[1])} {line}" + (f'|"<small>{text}</small>"|' if text else "") + f" {nid(b[0] + '_', b[1])}")
+        L.append("  linkStyle default stroke:#a9aeb7,stroke-width:1.5px")
+        for state, color in LINK_COLORS.items():
+            at = [str(i) for i, (_, s) in enumerate(self.edges.values()) if s == state]
+            if at:
+                L.append(f"  linkStyle {','.join(at)} stroke:{color},stroke-width:3px")
+        return "\n".join([*L, *IMPACT_CLASSES])
+
+    def html(self, changed="Changed"):
+        states = {s for _, s in self.edges.values()}
+        keys = [("new", "New")] if self.new or "new" in states else []
+        keys += [("hit", changed)] if self.changed - self.new or "changed" in states else []
+        keys += [("gone", "Link removed")] if "removed" in states else []
+        keys += [("ctx", "Unaffected" + (f" ({len(self.nodes)} of {self.total} parts shown)" if len(self.nodes) < self.total else ""))]
+        keys += [("outside", "Outside the system")] if any(k == "x" for k, _ in self.nodes) else []
+        legend = "".join(f'<span><i class="swatch {c}"></i>{esc(t)}</span>' for c, t in keys) + "<span>[…] what's inside</span>"
+        return mermaid(self.mermaid()).replace('"diagram"', '"diagram impact"', 1) + f'<div class="legend keys">{legend}</div>'
 
 
 def entity_label(rel, ents, per_line=3):

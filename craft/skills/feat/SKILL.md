@@ -44,6 +44,7 @@ Design the approach per the `sa` skill ([../sa/SKILL.md](../sa/SKILL.md)). As ne
 ### 4. Write the spec
 
 - Use [reference/template.md](reference/template.md); name it `feat-<YYYYMMDD>-<slug>.md`, unique across `.craft/draft/`, `ready/` and `done/`. Names never change; only the folder does. An item that needs another built first lists it in `depends_on:`.
+- Settle every question with the user first, or decide it yourself when it doesn't change what they get. The spec carries no open questions.
 - Lead with the **Review Brief**, the surface a human approves from; execution detail below, only where needed.
 - Be concrete; link to `PRODUCT.md` and `.craft/architecture.yaml` instead of restating them.
 - YAGNI: focus on the core value. Capture deferred work as an idea only when the user agrees to; don't pile them up.
@@ -54,17 +55,18 @@ Design the approach per the `sa` skill ([../sa/SKILL.md](../sa/SKILL.md)). As ne
 
 ### 5. Present and confirm
 
-- Write the item to `.craft/draft/` and open the spec page. It is read by someone with little context: the goal in a line, what needs them, the brief as short label → point rows, the system map in gray with `target` lit (new components and `new_links` dashed/bright), files per component, contract cards, the AC table; the rest folded. Keep brief items to a line or two so the page stays scannable:
+- Write the item to `.craft/draft/` and open the spec page. It is read by someone with little context: the goal in a line, the brief as short label → point rows, the changed components with what changes in each and their links, contract cards, the AC table; the rest folded. They tick off each part or comment on selected text. The script waits for them, so run it in the background:
   ```bash
   uv run --quiet <this-skill-dir>/scripts/spec2html.py .craft/draft/<item>.md
   ```
-- In the terminal, lead with what needs the human: open questions, contract changes, anything the page flags. Every item has an ID (`C1`, `AC3`) to discuss by.
-- Obtain confirmation that the spec captures the intent and is ready to build. If not, iterate and re-render.
+- In the terminal, lead with what needs the human: contract changes, anything the page flags. Every item has an ID (`C1`, `AC3`) to discuss by.
+- It ends by printing `Approved: <item>`, which confirms the spec, or `Changes requested` with the comments. Address every comment: revise the spec or push back, say which in a line each, then run it again. If they answer in the terminal instead, stop the script.
 
 ## Quality checklist
 
 Self-review the spec with fresh eyes before declaring it ready:
 - [ ] The spec is minimal but sufficient to implement on empty context
+- [ ] Title and brief make sense on one read without knowing the code; cutting any line would lose a decision
 - [ ] Every AC a test can show has a command
 - [ ] Every contract change states its consequence; every schema change has a migration plan
 - [ ] Doc impact is exact, or "None"
@@ -73,7 +75,7 @@ Self-review the spec with fresh eyes before declaring it ready:
 
 ## When done
 
-- if no open blockers — move the item and its images to `.craft/ready/` (it's now claimable from the queue), delete the idea it implements if any, and commit to main; otherwise it stays in `.craft/draft/` until resolved.
+- once confirmed — move the item and its images to `.craft/ready/` (it's now claimable from the queue), delete the idea it implements if any, and commit to main; until then it stays in `.craft/draft/`.
 - report it's ready to execute and give the next step: `build <item>`, or the goal line for a `/goal` run:
   `/goal Item .craft/ready/<item>.md built per build: verify exited 0 with output shown, review tier reported`
 
