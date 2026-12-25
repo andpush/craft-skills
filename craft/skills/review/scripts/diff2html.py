@@ -121,7 +121,8 @@ def gather(review, repo, raw):
     units, triggers = rv.units_of(raw), rv.triggers_of(raw)
     for status, file in rv.changed_files(repo, base, head):
         comp = rv.component_of(file, units)
-        got["changed"].add(comp)
+        if comp:  # None: a file outside every component
+            got["changed"].add(comp)
         got["files"].append((status, file, comp))
         for kind, globs in triggers.items():
             if any(rv.matches(file, g) for g in globs):
@@ -244,8 +245,9 @@ def build(review, got, repo, raw, spec_path, editor):
     if raw and raw.get("components"):
         edges = [tuple(x.strip() for x in e.split("->", 1)) for e in review.get("new_edges", []) if "->" in e]
         count = f"{len(edges)} new edge{'s' * (len(edges) > 1)}" if edges else None
-        out.append(section("Architecture impact", arch2html.mermaid(arch2html.impact_map(arch2html.Architecture(raw), got["changed"], edges))
-                           + '<div class="legend">Highlighted: components this diff touches. Red: dependencies new in this change.</div>', count))
+        am = arch2html.Architecture(raw)
+        out.append(section("Architecture impact", arch2html.mermaid(arch2html.impact_map(am, got["changed"], edges))
+                           + arch2html.impact_legend(am, got["changed"], edges, "components this diff touches"), count))
     if review.get("evidence"):
         rows = "".join(f'<tr><td class="id">{esc(e.get("ac", ""))}</td><td>{esc(e.get("criterion", ""))}</td>'
                        f'<td>{f"<code>{esc(e["command"])}</code>" if e.get("command") else "—"}</td>'

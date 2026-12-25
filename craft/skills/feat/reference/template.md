@@ -1,9 +1,10 @@
 ---
 created: YYYY-MM-DD
 updated: YYYY-MM-DD
-target: <component names from .craft/architecture.yaml, comma-separated>
+target: <components this changes, comma-separated: names from .craft/architecture.yaml, or new ones>
 # priority: high   # optional; the queue takes high first, then by created
 # depends_on: [feat-YYYYMMDD-<slug>]   # optional; built only after these are in .craft/done/
+# new_links: [<from> -> <to>]   # optional; dependencies this change adds, drawn bright on the change map
 ---
 
 # <Title>
@@ -57,10 +58,12 @@ state for a lifecycle, ER with owners for data.*
 
 ### Affected components & files
 
-*Not exhaustive: the build may discover more. Group by component.*
+*Not exhaustive: the build may discover more. Group by component. The note in parentheses is the
+change kind, a few words shown on the change map: `new`, `new module: <m>`, `refactor`, `api change`,
+`config`, `deps`. Without it the map shows file counts.*
 
-- **<component>**
-  - `<path>` — <briefly: changes>
+- **<component>** (<change kind>)
+  - `<path>` — <briefly: changes; start with "new" for a new file>
 
 ### API contracts *[as appropriate]*
 

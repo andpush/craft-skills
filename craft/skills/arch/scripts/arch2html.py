@@ -182,19 +182,66 @@ def system_map(m):
     return "\n".join(L)
 
 
-def impact_map(m, changed=(), new_edges=()):
-    """Components and their dependencies only: `changed` highlighted, `new_edges` (from, to) in red."""
-    names = [*m.components, *m.root_modules]
+IMPACT_CLASSES = [
+    "  classDef ctx fill:#f3f4f6,stroke:#c9ccd2,color:#8a8f98",
+    "  classDef ctxext fill:#f3f4f6,stroke:#c9ccd2,stroke-dasharray:5 4,color:#8a8f98",
+    "  classDef hit fill:#ffd166,stroke:#e07a00,stroke-width:3px,color:#1a1a1a,font-weight:bold",
+    "  classDef hitnew fill:#ffd166,stroke:#e07a00,stroke-width:3px,stroke-dasharray:6 3,color:#1a1a1a,font-weight:bold",
+]
+IMPACT_LIMIT = 12  # above this many nodes, show only the changed ones and their neighbours
+
+
+def impact_graph(m, changed=(), new_edges=(), limit=IMPACT_LIMIT):
+    """(nodes shown, edges shown, all node count) for the impact map. Unknown names in `changed` are new."""
+    known = [*m.components, *m.root_modules, *m.externals]
+    new = [n for n in [*changed, *(x for e in new_edges for x in e)] if n not in known]
+    names = list(dict.fromkeys([*known, *new]))
     deps = {(comp, str(ref).split()[0].split(".")[0]) for comp in m.components for _, h in m.holders(comp)
             for ref in [*as_list(h.get("uses")), *as_list(h.get("calls"))]}
-    deps = sorted((a, b) for a, b in deps | set(new_edges) if a != b and a in names and b in names)
-    L = ["flowchart LR", *(f'  {nid("c_", n)}["{ml(n)}"]:::comp' for n in names)]
-    L += [f'  {nid("c_", a)} {"-. new .->" if (a, b) in new_edges else "-->"} {nid("c_", b)}' for a, b in deps]
-    red = [str(i) for i, e in enumerate(deps) if e in new_edges]
-    if red:
-        L.append(f"  linkStyle {','.join(red)} stroke:#dc2626,stroke-width:2px,color:#dc2626")
-    L += [f"  style {nid('c_', n)} fill:#fde68a,stroke:#b45309,stroke-width:3px,color:#111" for n in names if n in changed]
-    return "\n".join([*L, *MAP_CLASSES])
+    deps = {(a, b) for a, b in deps | set(new_edges) if a != b and a in names and b in names}
+    shown = set(names)
+    hot = set(changed) | set(new)
+    if len(names) > limit and hot:
+        shown = hot | {b for a, b in deps if a in hot} | {a for a, b in deps if b in hot}
+    nodes = [n for n in names if n in shown]
+    return nodes, sorted(e for e in deps if e[0] in shown and e[1] in shown), len(names)
+
+
+def impact_map(m, changed=(), new_edges=(), limit=IMPACT_LIMIT, kinds=None):
+    """The whole system in gray, `changed` components bright (dashed if new), `new_edges` (from, to) bright.
+    `kinds` maps a component to a short label of its change, shown under its name."""
+    nodes, deps, _ = impact_graph(m, changed, new_edges, limit)
+    known = {*m.components, *m.root_modules, *m.externals}
+    new_edges = set(new_edges)
+
+    def cls(n):
+        if n in changed or n not in known:
+            return "hit" if n in known else "hitnew"
+        return "ctxext" if n in m.externals else "ctx"
+
+    def label(n):
+        kind = (kinds or {}).get(n) or ("new" if n not in known else "")
+        return f"{ml(n)}<br/><small>{ml(kind)}</small>" if kind else ml(n)
+
+    L = ["flowchart LR", *(f'  {nid("c_", n)}["{label(n)}"]:::{cls(n)}' for n in nodes)]
+    L += [f'  {nid("c_", a)} {"-- new -->" if (a, b) in new_edges else "-->"} {nid("c_", b)}' for a, b in deps]
+    L.append("  linkStyle default stroke:#c9ccd2,stroke-width:1.5px")
+    bright = [str(i) for i, e in enumerate(deps) if e in new_edges]
+    if bright:
+        L.append(f"  linkStyle {','.join(bright)} stroke:#e07a00,stroke-width:3px,color:#e07a00")
+    return "\n".join([*L, *IMPACT_CLASSES])
+
+
+def impact_legend(m, changed=(), new_edges=(), what="changes in this spec"):
+    nodes, _, total = impact_graph(m, changed, new_edges)
+    known = {*m.components, *m.root_modules, *m.externals}
+    gray = [n for n in nodes if n in known and n not in changed]
+    scope = f"Gray: {len(gray)} related parts of the system" \
+        + (f" (of {total}; the rest is unaffected)" if len(nodes) < total else "")
+    return (f'<div class="legend"><span class="swatch hit"></span>Bright: {what}'
+            f'{" — dashed means new" if any(n not in known for n in nodes) else ""}'
+            f'{" · bright arrows are new dependencies" if new_edges else ""}'
+            f' &nbsp; <span class="swatch ctx"></span>{scope}</div>')
 
 
 def entity_label(rel, ents, per_line=3):

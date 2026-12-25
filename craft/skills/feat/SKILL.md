@@ -54,7 +54,7 @@ Design the approach per the `sa` skill ([../sa/SKILL.md](../sa/SKILL.md)). As ne
 
 ### 5. Present and confirm
 
-- Write the item to `.craft/draft/` and open the spec page — Review Brief first, the component diagram with the targets highlighted, contract changes as cards, the AC table:
+- Write the item to `.craft/draft/` and open the spec page. It is read by someone with little context: the goal in a line, what needs them, the brief as short label → point rows, the system map in gray with `target` lit (new components and `new_links` dashed/bright), files per component, contract cards, the AC table; the rest folded. Keep brief items to a line or two so the page stays scannable:
   ```bash
   uv run --quiet <this-skill-dir>/scripts/spec2html.py .craft/draft/<item>.md
   ```
