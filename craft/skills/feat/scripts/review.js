@@ -1,4 +1,4 @@
-// The review panel: ticks per part, comments on selected text. Every change is saved to review_server.py.
+// The review panel: ticks per part, comments on selected text, "?" to have it explained. Every change is saved to review_server.py.
 (() => {
   const $ = (sel, el = document) => el.querySelector(sel);
   const aside = $(".checks"), state = JSON.parse($("#review-state").textContent);
@@ -135,6 +135,18 @@
     area.focus({ preventScroll: true });
   }
 
+  async function explain(c, rect, range, ask) {
+    const box = popup, answer = el("div", "answer", "Thinking…");
+    ask.remove();
+    box.prepend(answer);
+    place(rect);
+    paint(range);
+    const text = await fetch("ask", { method: "POST", body: JSON.stringify({ where: c.where, quote: c.quote }) })
+      .then((r) => r.json()).then((r) => r.answer || r.error, () => "");
+    answer.textContent = text || "No answer: the agent is no longer listening. Ask it to reopen the spec.";
+    if (popup === box) place(rect);
+  }
+
   document.addEventListener("mousedown", (e) => {
     if (popup && !popup.contains(e.target) && !$("textarea", popup)?.value.trim()) { close(); paint(); }
   });
@@ -150,6 +162,12 @@
     const add = el("button", "ok", "Comment");
     add.onclick = () => open(c, rect, range);
     popup.append(add);
+    if (state.ask) {
+      const ask = el("button", "", "?");
+      ask.title = "Explain this";
+      ask.onclick = () => explain(c, rect, range, ask);
+      popup.append(ask);
+    }
     document.body.append(popup);
     place(rect);
   }));

@@ -1,11 +1,15 @@
 """Serve a spec page on localhost until the human submits: ticks and comments in, one verdict out.
 
+"?" on selected text asks a separate read-only `claude`; the button is hidden where that CLI is missing.
+
 Every change is saved at once under <tmp>/craft-views/: comments as markdown for the agent, the page's
 state as JSON, so a closed tab or a re-run loses nothing.
 """
 import hashlib
 import json
 import secrets
+import shutil
+import subprocess
 import tempfile
 import threading
 import webbrowser
@@ -13,6 +17,36 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 MAX_BODY = 1_000_000
+CLAUDE = shutil.which("claude")
+ASK = """Someone reviewing the spec below selected a passage and wants it explained. They know the product, not the code.
+Say what it means and why it matters here, in at most 80 words of plain text, no markdown. Look into the repository
+only if the spec doesn't answer it. Say so if you are guessing.
+
+<spec>
+{spec}
+</spec>
+
+<selected where="{where}">
+{quote}
+</selected>
+"""
+
+
+def ask(spec, where, quote):
+    """Explain a passage: ("answer", text) or ("error", text)."""
+    prompt = ASK.format(spec=spec.read_text(encoding="utf-8"), where=where, quote=quote)
+    try:
+        run = subprocess.run([CLAUDE, "-p", "--safe-mode", "--no-session-persistence", "--model", "sonnet",
+                              "--tools", "Read,Grep,Glob"],
+                             input=prompt, capture_output=True, text=True, encoding="utf-8", timeout=120)
+    except subprocess.TimeoutExpired:
+        return "error", "No answer within two minutes."
+    except OSError as e:
+        return "error", f"Could not run claude: {e}"
+    text = run.stdout.strip()
+    if run.returncode or not text:
+        return "error", f"claude failed: {(run.stderr.strip() or text or 'no output')[-500:]}"
+    return "answer", text
 
 
 class Review:
@@ -86,9 +120,11 @@ def serve(spec, render, show=True):
 
         def do_POST(self):
             size = int(self.headers.get("Content-Length") or 0)
-            if self.path not in (f"/{token}/save", f"/{token}/submit") or size > MAX_BODY:
+            if self.path not in (f"/{token}/save", f"/{token}/submit", f"/{token}/ask") or size > MAX_BODY:
                 return self.reply(404, "{}")
             body = self.rfile.read(size)
+            if self.path.endswith("/ask"):  # outside the lock: saving goes on while it thinks
+                return self.explain(body)
             with lock:
                 if verdict:
                     return self.reply(410, "{}")
@@ -107,6 +143,17 @@ def serve(spec, render, show=True):
                 verdict.append(result)
             self.reply(200, "{}")
             threading.Thread(target=server.shutdown).start()
+
+        def explain(self, body):
+            try:
+                data = json.loads(body)
+                where, quote = str(data["where"]), str(data["quote"])
+            except (ValueError, KeyError, TypeError):
+                return self.reply(400, "{}")
+            if not CLAUDE:
+                return self.reply(404, "{}")
+            kind, text = ask(spec, where, quote)
+            self.reply(200, json.dumps({kind: text}, ensure_ascii=False))
 
         def log_message(self, *_):
             pass

@@ -28,7 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "arch" / "scripts")
 import arch2html  # noqa: E402 — the component map
 from html_utils import esc, fill, inline, md, pill, section, write  # noqa: E402
 from md_utils import split_frontmatter, split_sections  # noqa: E402
-from review_server import serve  # noqa: E402
+from review_server import CLAUDE, serve  # noqa: E402
 
 ARCHITECTURE_FILE = ".craft/architecture.yaml"
 KEY_KINDS = {"schema", "data-writer", "data-copy", "api", "event"}
@@ -165,7 +165,7 @@ def review_panel(checks, unsettled, state, revision):
     """The right-hand ticks and comments. A tick is kept per part and its text, so a revision clears only what changed."""
     rows = "".join(f'<li><label><input type="checkbox" value="{key}"></label><a href="#{anchor}">{esc(label)}</a></li>'
                    for anchor, label, key in checks)
-    data = json.dumps({**state, "revision": revision}, ensure_ascii=False).replace("<", "\\u003c")
+    data = json.dumps({**state, "revision": revision, "ask": bool(CLAUDE)}, ensure_ascii=False).replace("<", "\\u003c")
     return (f'<aside class="checks"{" data-unsettled" if unsettled else ""}><h3>Your review</h3><ul>{rows}</ul>'
             f'<ul class="comments"></ul><button class="submit" disabled>Approve</button><p></p></aside>'
             f'<script type="application/json" id="review-state">{data}</script>'
