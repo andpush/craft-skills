@@ -34,7 +34,7 @@ Commit, then in a throwaway worktree plant one violation per check, plus one sta
 
 ## 5. Protect the gate
 
-An agent must not loosen its own gate. `review` turns red on changes to the baseline, to any file that names `architecture.baseline` (so spell the path out in the check), to rule checks, and on new architecture deficiencies. Add what it can't see to `review_triggers` in `architecture.yaml`: the `verify` wiring and pipeline config under `ci`, deploy and auth config under `security`.
+An agent must not loosen its own gate. `review` turns red on changes to the baseline, to any file that names `architecture.baseline` (so spell the path out in the check), and on new architecture deficiencies or rules weakened outside the spec. Its reviewer also reads every change to a rule check. Add other files it must read to `review_triggers` in `architecture.yaml`: the `verify` wiring and pipeline config under `ci`, deploy and auth config under `security`.
 
 ## 6. Pipeline
 

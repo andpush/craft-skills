@@ -126,7 +126,7 @@
     },
     "review_triggers": {
       "type": "object",
-      "description": "Kind (security, ci, ...) -> extra path globs that turn a review red, such as deploy and auth config. Specs, migrations and rule checks are derived.",
+      "description": "Kind (security, ci, ...) -> extra path globs the reviewer must look at, such as deploy and auth config. Specs, migrations and rule checks are derived.",
       "additionalProperties": { "$ref": "#/$defs/strings" }
     },
     "notes": {

@@ -9,8 +9,9 @@
 
 Creates <item>.review.json next to the item, or updates it. The reviewer's fields (deviations,
 contracts, blast, findings, evidence results, not_checked, verdicts) are kept; triggers, new_edges
-and tier are recomputed from the diff, architecture.yaml and those fields. Prints the tier, why, and what
-is still incomplete. Without an item it reviews the branch against main.
+and tier are recomputed from the diff, architecture.yaml and those fields. Red and yellow need the
+human; a "note" trigger only tells the reviewer where to look. Prints the tier, why, and what is still
+incomplete. Without an item it reviews the branch against main.
 """
 from __future__ import annotations
 
@@ -32,7 +33,8 @@ from md_utils import split_frontmatter  # noqa: E402
 
 ARCHITECTURE_FILE = ".craft/architecture.yaml"
 
-# Changed paths that make a change red. review_triggers in architecture.yaml add project paths to these.
+# Changed paths the reviewer must look at (tier "note"); only the architecture check itself turns red.
+# review_triggers in architecture.yaml add project paths to these.
 DEFAULT_TRIGGERS = {
     "dependency": ["package.json", "**/package.json", "*lock.json", "*lock.yaml", "yarn.lock", "**/build.gradle*",
                    "**/settings.gradle*", "**/libs.versions.toml", "**/pom.xml", "go.mod", "go.sum", "Cargo.toml",
@@ -54,7 +56,6 @@ LOCKFILE = re.compile(r"(\.lock|-lock\.(json|yaml)|\.sum)$")
 REACH = {"local": 0, "private": 1, "internet": 2}
 DOC_FILES = {"PRODUCT.md", "README.md", "AGENTS.md", "CLAUDE.md", Path(ARCHITECTURE_FILE).name}
 CONTRACT_TRIGGERS = ("dependency", "schema", "api", "event")
-RED_CONTRACTS = {"dependency", "schema", "api", "event", "data-writer", "data-copy", "external-call"}
 AC_COMMIT_SUBJECT = "test: acceptance tests"
 AC_ROW = re.compile(r"^\|\s*(AC\d+)\s*\|\s*(.*?)\s*\|\s*(.*?)\s*\|\s*$")
 
@@ -385,6 +386,17 @@ def gate_files(repo: Path, *refs: str) -> set[str]:
         rows = subprocess.run(["git", "-C", str(repo), "grep", "-l", "-F", GATE_MARK, ref],
                               capture_output=True, text=True).stdout.splitlines()
         out |= {r.split(":", 1)[1] for r in rows if not r.endswith(".md")}
+    return {f for f in out if not f.startswith(".craft/")}  # items and reviews may mention it
+
+
+def approved(changes: list, item: dict | None) -> list:
+    """Architecture edits the item's Doc impact lists were approved with it: notes. A new deficiency never is."""
+    impact = (item or {}).get("doc_impact", "")
+    out = []
+    for tier, what in changes:
+        rule = re.match(r"arch-check: rule (\S+)", what)
+        known = rule[1] in impact if rule else Path(ARCHITECTURE_FILE).name in impact and not what.startswith("arch-check:")
+        out.append(("note" if known else tier, what))
     return out
 
 
@@ -402,11 +414,12 @@ def diff_triggers(repo: Path, base: str, head: str, was: dict | None, raw: dict 
             if any(matches(path, g) for g in globs):
                 added = [l["s"].strip() for h in diff.get(path, []) for l in h["lines"] if l["t"] == "+" and l["s"].strip()]
                 detail = "" if kind != "dependency" or LOCKFILE.search(path) or not added else f" +{added[0][:70]}"
-                out.append(("red", f"{kind}: {path}{detail}"))
+                hard = kind == "arch-check" and any(matches(path, g) for g in DEFAULT_TRIGGERS[kind])
+                out.append(("red" if hard else "note", f"{kind}: {path}{detail}"))
         if TEST_FILE.search(path):
             if status == "D":
                 out.append(("red", f"test-weakened: {path} deleted"))
-            for h in diff.get(path, []):
+            for h in diff.get(path, []) if status != "A" else []:
                 out += [("red", f"test-weakened: {path}:{l['n']} {l['s'].strip()[:60]}")
                         for l in h["lines"] if l["t"] == "+" and SKIP_MARK.search(l["s"])]
 
@@ -415,7 +428,7 @@ def diff_triggers(repo: Path, base: str, head: str, was: dict | None, raw: dict 
         # Renames are followed, so moving a file with a rewrite still shows as an edit; deleting one is red.
         for status, path, *_ in (l.split("\t") for l in git(repo, "diff", "--name-status", ac_commit, head).splitlines()):
             if path in ac_files:
-                out.append(("red", f"test-weakened: {path} deleted") if status == "D" else ("yellow", f"ac-test-edited: {path}"))
+                out.append(("red", f"test-weakened: {path} deleted") if status == "D" else ("note", f"ac-test-edited: {path}"))
 
     if item:
         for _, path in files:
@@ -427,23 +440,28 @@ def diff_triggers(repo: Path, base: str, head: str, was: dict | None, raw: dict 
                 comp = component_of(path, units)
                 if comp and comp not in item["targets"] and not TEST_FILE.search(path):
                     outside[comp] = outside.get(comp, 0) + 1
-            out += [("yellow", f"outside target: {c} ({n} file{'s' * (n > 1)})") for c, n in outside.items()]
+            out += [("note", f"outside target: {c} ({n} file{'s' * (n > 1)})") for c, n in outside.items()]
     return out
 
 
 # ---------- the reviewer's fields ----------
 
-def content_reasons(r: dict, triggered: set[str]) -> list:
-    out = [("red", f"deviation {d.get('id', '?')}") for d in r.get("deviations", [])]
-    for c in r.get("contracts", []):
-        if c.get("kind") not in triggered:  # a schema trigger already says "schema"
-            out.append(("red" if c.get("kind") in RED_CONTRACTS else "yellow", f"contract {c.get('id', '?')}: {c.get('kind', '?')}"))
+def open_asks(r: dict) -> list[tuple[str, dict]]:
+    """(field, entry) for every question the human hasn't accepted yet."""
+    return [(k, e) for k in ("contracts", "deviations", "findings", "blast") for e in r.get(k, [])
+            if e.get("ask") and e.get("status") != "fixed" and r.get("verdicts", {}).get(e.get("id")) != "accept"]
+
+
+def content_reasons(r: dict) -> list:
+    out = [("red" if k == "contracts" else "yellow", f"decide {e.get('id', '?')}: {e['ask']}") for k, e in open_asks(r)]
     for f in r.get("findings", []):
-        if f.get("status") == "fixed" or (r.get("verdicts", {}).get(f.get("id")) == "accept" and f.get("severity") != "high"):
+        if f.get("status") == "fixed":
             continue
-        high = f.get("status") == "confirmed" and f.get("severity") == "high"
-        out.append(("red" if high else "yellow", f"finding {f.get('id', '?')}: {f.get('severity', '?')}, {f.get('status', '?')}"))
-    out += [("yellow", f"blast {b.get('id', '?')}: uncovered callers") for b in r.get("blast", []) if not b.get("covered_by")]
+        what = f"finding {f.get('id', '?')}: {f.get('severity', '?')}, {f.get('status', '?')}"
+        if f.get("severity") == "high":
+            out.append(("red", what))
+        elif f.get("severity") == "medium" and not f.get("ask") and r.get("verdicts", {}).get(f.get("id")) != "accept":
+            out.append(("yellow", what))
     for result, tier in (("fail", "red"), ("not-run", "yellow")):
         acs = [e.get("ac", "?") for e in r.get("evidence", []) if e.get("result") == result]
         if acs:
@@ -463,8 +481,10 @@ def incomplete(r: dict) -> list[str]:
         missing = [k for k in ("where", "invariant", "scenario", "consequence", "fix") if not f.get(k)]
         if missing:
             out.append(f"{f.get('id', '?')} lacks {', '.join(missing)}")
-        if f.get("status") in ("confirmed", "fixed") and not f.get("test"):
+        if f.get("severity") != "low" and f.get("status") in ("confirmed", "fixed") and not f.get("test"):
             out.append(f"{f.get('id', '?')} is {f['status']} but names no test")
+        if f.get("severity") in ("high", "medium") and f.get("status") != "fixed" and not f.get("ask"):
+            out.append(f"{f.get('id', '?')} is open and {f['severity']} but asks nothing: fix it or add `ask`")
     out += [f"{c.get('id', '?')} ({c.get('kind')}) has no compat" for c in r.get("contracts", [])
             if c.get("kind") in ("schema", "api", "event") and not c.get("compat")]
     out += [f"{e['ac']} not run: {e.get('command')}" for e in r.get("evidence", []) if e.get("result") == "not-run"]
@@ -514,12 +534,11 @@ def main() -> None:
         r["not_checked"] = [n for n in r.get("not_checked", []) if not re.match(r"AC\d+ has no command: ", n)] \
             + [f"{a['ac']} has no command: {a['criterion']}" for a in item["acs"] if not a["command"]]
 
-    triggers = changes + diff_triggers(repo, base, head, was, raw, item, ac_commit)
-    reasons = triggers + content_reasons(r, {w.split(':', 1)[0] for _, w in triggers})
-    r["triggers"] = [{"tier": t, "what": w} for t, w in sorted(reasons, key=lambda x: x[0] != "red")]
+    reasons = approved(changes, item) + diff_triggers(repo, base, head, was, raw, item, ac_commit) + content_reasons(r)
+    r["triggers"] = [{"tier": t, "what": w} for t, w in sorted(reasons, key=lambda x: ("red", "yellow", "note").index(x[0]))]
     tiers = {t["tier"] for t in r["triggers"]}
     r = {"item": item_path.stem if item_path else None, "base": base, "head": head,
-         "tier": "red" if "red" in tiers else "yellow" if tiers else "green",
+         "tier": "red" if "red" in tiers else "yellow" if "yellow" in tiers else "green",
          **{k: v for k, v in r.items() if k not in ("item", "base", "head", "tier")}, "new_edges": edges}
 
     out.parent.mkdir(parents=True, exist_ok=True)
@@ -527,7 +546,7 @@ def main() -> None:
     print(out)
     print(f"tier: {r['tier']}")
     for t in r["triggers"]:
-        print(f"  {'🔴' if t['tier'] == 'red' else '🟡'} {t['what']}")
+        print(f"  { {'red': '🔴', 'yellow': '🟡'}.get(t['tier'], '⚪')} {t['what']}")
     todo = incomplete(r)
     if todo:
         print("incomplete:")

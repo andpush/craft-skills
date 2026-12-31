@@ -1,6 +1,6 @@
 <!--
 .craft/findings/<arch|audit|review>-<YYYYMMDD>-<N>.md — a snapshot of one run of arch, audit or
-review walk: what it found and what only the user can answer. Each run writes a new file; older ones
+a reviewed item: what it found and what only the user can answer. Each run writes a new file; older ones
 are never updated. The user keeps, merges or deletes them.
 -->
 

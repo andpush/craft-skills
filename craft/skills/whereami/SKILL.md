@@ -9,7 +9,7 @@ Reload the user's context in seconds: read the artifacts, infer the story, repor
 
 - `PRODUCT.md`: what this is, from its first lines.
 - `.craft/draft/`: `idea-*` candidates and `feat-*` specs still being shaped. `.craft/ready/`: the queue. `.craft/done/`: the timeline. Filenames are the index, so open files only when needed.
-- **Claims:** a `craft/<item>` branch. On that branch, a `blocked:` line in the item means a build failed it. A `<item>.review.json` means it's waiting for the human; report its `tier` and `triggers`. A 🟢 that is waiting was either held by the user or couldn't merge because main wasn't clean. Neither, and no recent commit: a stale claim.
+- **Claims:** a `craft/<item>` branch. On that branch, a `blocked:` line in the item means a build failed it. A `<item>.review.json` means it's waiting for the human; report its open decisions (`ask`). A 🟢 that is waiting was either held by the user or couldn't merge because main wasn't clean. Neither, and no recent commit: a stale claim.
 - **Ideas:** parked, not tasks. No `resolution:` means not looked at; `postpone` means not now. Lead with `priority: high`, count the `low`, and flag those without a priority as awaiting triage. An `idea-remove-*` whose condition now holds is due.
 - **Decisions:** the newest `.craft/adr/*.md`.
 - **Findings:** the newest in `.craft/findings/` and its age; count its `high` items and questions.

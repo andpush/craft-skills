@@ -30,8 +30,8 @@ Periodically  audit → decide on findings
 | `feat <feature>` | Define a feature, ready for implementation | `.craft/ready/feat-*.md`: contracts, acceptance criteria, doc impact |
 | `task <task>` | Same, for a small change with no contract or architecture impact | One-screen `.craft/ready/task-*.md` |
 | `build [all\|<item>]` | Implement an item | Branch, merged or waiting for `review walk` |
-| `review [<item>\|<branch>]` | Show what a change did and where attention is needed | Risk tier, findings, page. Works on any branch |
-| `review walk [<item>]` | Go through everything waiting for you | Your decisions; merges what you accept, sends the rest back |
+| `review [<item>\|<branch>]` | Show what a change did and where attention is needed | Decisions for you, findings, page. Works on any branch |
+| `review walk [<item>]` | Go through everything waiting for you | A few questions with recommendations; merges what you accept, sends the rest back |
 | `fix` | Fix a bug surgically in this session, skipping `build` and `review` | Minimal change with a test that was red first |
 | `audit` | Assess the health of the whole repo | `.craft/findings/audit-*.md`: scores, findings, fixes |
 | `whereami` | Reorient after a break | Short recap: what's waiting and why, what landed, next step; a dashboard on request |
@@ -63,21 +63,21 @@ Spend your attention on what's expensive to undo. Agents can cheaply rewrite int
 
 1. **Plan.** `feat` shapes a spec in `.craft/draft/` and, once you approve it, commits it to `.craft/ready/` on main. `task` commits there directly. Approving the goal, contract changes and acceptance criteria is your best use of time.
 2. **Build.** `build`, by hand or on a schedule, works on a `craft/<item>` branch in a sibling worktree: acceptance tests (with the code for `task` items), the approved doc and architecture edits, implementation, `verify`, independent `review`, `verify` again.
-3. **Merge.** A script sets the tier. Run `review walk` from your main checkout to go through everything waiting. It points you to what matters, so open code only where an item sends you.
+3. **Merge.** You're asked only what your answer could change, or a risk the spec didn't approve, each with a recommendation. Everything else is on the page, and merging accepts it. Run `review walk` from your main checkout to settle everything waiting.
 
    | Tier | Typical causes | What happens |
    | --- | --- | --- |
-   | 🟢 | None of the below | Merges to local main by itself, unless your main checkout has uncommitted changes or isn't on main |
-   | 🟡 | New relation, files outside the spec's target, edited acceptance test | Waits: skim the changes view, then merge |
-   | 🔴 | Dependency, schema or API change, wider exposure, weakened test, deviation from the spec, confirmed high finding | Waits: decide each item, then merge or send back fixes |
+   | 🟢 | Nothing to decide | Merges to local main by itself, unless you asked to try it first, your main checkout has uncommitted changes or isn't on main |
+   | 🟡 | A question about behavior, an open medium finding | Waits for your answer |
+   | 🔴 | A risky contract change the spec didn't approve, a deleted or skipped test, a weakened architecture check, a failed criterion, an open high finding | Waits for your answer |
 
 4. **Sync.** Skills do no git pull or push on their own, so syncing stays your call. Periodically run `git pull --no-rebase`, `verify`, fix anything red, `git push`. Two changes can each pass and still fail together.
 
 Why you can trust the result:
 
-- **Acceptance tests are committed red first,** written by a separate agent from the spec alone. Renames are flagged; deleting or skipping a test turns the change red.
+- **Acceptance tests are committed red first,** written by a separate agent from the spec alone. The reviewer checks later edits; deleting or skipping a test turns the change red.
 - **The reviewer isn't the author.** A fresh agent runs `/code-review` and `/security-review`, checks the spec, contracts and `architecture.yaml`, and turns suspicions into failing tests.
-- **A script computes the tier,** not an agent.
+- **A script computes the tier.** The reviewer decides what to ask you, but can't hide a failed criterion, a deleted test or a change to the architecture check.
 - **Each item is one merge commit** with its code and docs, so one revert undoes it.
 
 **Teams:** claims are local branches, so two developers could build the same item. Build the items you created, or sync before a scheduled run. A duplicate shows up as a conflict at sync.
@@ -118,7 +118,7 @@ PRODUCT.md                       # ≤150 lines: purpose, users, value, constrai
 
 **Ideas** wait in `draft/`. A `resolution:` line records `postpone` or `reject` with the reason, and a rejected idea moves to `done/`. An idea you implement is deleted once its `feat-` or `task-` item reaches `ready/`.
 
-**Findings** from `arch`, `audit` and `review walk` (accepted but unfixed) land in `.craft/findings/`, one file per run; keep, merge or delete them as you like. In `arch` reconcile you decide each contradiction: update `architecture.yaml` with an ADR on the spot, or change the code through a `feat`.
+**Findings** from `arch`, `audit` and `build` (merged but unfixed) land in `.craft/findings/`, one file per run; keep, merge or delete them as you like. In `arch` reconcile you decide each contradiction: update `architecture.yaml` with an ADR on the spot, or change the code through a `feat`.
 
 The queue's order is `priority: high`, then `created:`. Closed work is archived, not deleted.
 

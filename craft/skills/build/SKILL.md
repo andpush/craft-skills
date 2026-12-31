@@ -74,11 +74,11 @@ Run the `simplify` skill on `main...HEAD` and commit its fixes. Then run `verify
 
 ### 6. Review
 
-Spawn a fresh subagent with: "Run the `review` skill for item `.craft/ready/<item>.md` on branch `craft/<item>`, base `<merge-base>`, head `<sha>`. Report the tier, the red reasons and a fix list; don't open the changes view." It writes `.craft/ready/<item>.review.json` and commits its counterexample tests.
+Spawn a fresh subagent with: "Run the `review` skill for item `.craft/ready/<item>.md` on branch `craft/<item>`, base `<merge-base>`, head `<sha>`. Report the tier, the decisions to make and a fix list; don't open the changes view." It writes `.craft/ready/<item>.review.json` and commits its counterexample tests.
 
-- **Fix:** what has a clear fix — confirmed findings, failing ACs, deviations, architecture violations. The implementer gets the fix list (ID → fix) and makes the counterexample tests green without editing them.
-- **Leave to the human:** contract decisions, plausible findings, anything that changes the spec. When the human decides one, amend the item in the branch first — Review Brief contracts, an AC row for the new behavior — and commit (`spec: <item> — <decision>`); then it's a fix like the others.
-- **Rounds:** after each fix, verify, then spawn a fresh reviewer: "Re-review item `<item>`: the reviewed head was `<sha>`." At most two rounds; whatever remains stays in the review for the human. Close only on a green `verify`: a confirmed finding still open after the rounds is a Fail with `blocked: <IDs> open — review walk`.
+- **Fix:** what has a clear fix — confirmed findings, failing ACs, weakened tests, architecture violations. The implementer gets the fix list (ID → fix) and makes the counterexample tests green without editing them.
+- **Leave to the human:** entries with an `ask`. Bring them once, after the last round, in one message as `review walk` does. When the human decides one, amend the item in the branch first — Review Brief contracts, an AC row for the new behavior — and commit (`spec: <item> — <decision>`); then it's a fix like the others.
+- **Rounds:** after each fix, verify, then spawn a fresh reviewer: "Re-review item `<item>`: the reviewed head was `<sha>`." At most two rounds; whatever remains stays in the review. Close only on a green `verify`: a confirmed high or medium finding still open after the rounds is a Fail with `blocked: <IDs> open — review walk`.
 
 ### 7. Close in the branch
 
@@ -88,6 +88,7 @@ Spawn a fresh subagent with: "Run the `review` skill for item `.craft/ready/<ite
    ```bash
    uv run --quiet <this-skill-dir>/../review/scripts/review.py .craft/ready/<item>.md
    ```
+   Run any AC it lists as not run and record the result.
 4. Commit the review file (`review: <item>`). A committed review file is what marks the item as finished building.
 
 ### 8. Integrate
@@ -102,13 +103,13 @@ Open the changes view (`--no-open` on an unattended run):
 uv run --quiet <this-skill-dir>/../review/scripts/diff2html.py .craft/ready/<item>.review.json
 ```
 
-🟢 green goes on to Merge. 🟡 and 🔴 stop here: the branch and its worktree wait for `review walk`, which runs this step and the next once the human accepts.
+🟢 green goes on to Merge, unless the user asked to try it first. 🟡 and 🔴 need a decision: if the user is here, ask now, as `review walk` does for one item. Otherwise the branch and its worktree wait for `review walk`, which runs this step and the next once the human accepts.
 
 ### 9. Merge
 
 The merge happens in the main checkout, the first entry of `git worktree list`. If it isn't on main or has uncommitted changes (`git -C <main checkout> status --porcelain -uno`), don't touch it: leave the branch waiting and say why. If main moved since your last `verify`, go back to step 8.
 
-In the branch, remove any `blocked:` line, set `updated:`, then `mkdir -p .craft/done`, `git mv` the item and its same-basename files (`<item>.review.json`, `<item>-*.png`) there, and commit (`done: <item>`). Then:
+In the branch, add findings still open to `.craft/findings/review-<YYYYMMDD>-<N>.md` ([template](../arch/reference/findings-template.md)). Remove any `blocked:` line, set `updated:`, then `mkdir -p .craft/done`, `git mv` the item and its same-basename files (`<item>.review.json`, `<item>-*.png`) there, and commit (`done: <item>`). Then:
 
 ```bash
 git -C <main checkout> merge --no-ff -m "merge: <item> (<tier>)" craft/<item>
@@ -120,7 +121,7 @@ Each item is one merge commit, never squashed, so the AC commit stays reachable 
 
 ### 10. Report
 
-Per item: the tier and red reasons, the branch and worktree, and what needs the human — `review walk` if it's waiting, what wasn't checked, what was deferred. For `build all`, end with: merged, waiting, blocked, left.
+Per item, short: merged or waiting, the decisions to make, what wasn't checked, what was deferred. For `build all`, end with: merged, waiting, blocked, left.
 
 ## Fail
 
