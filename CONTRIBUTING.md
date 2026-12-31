@@ -2,13 +2,11 @@
 
 ## Status
 
-The `3` suffix marks new versions. It goes away once they're proven and the old skills are removed.
+**Proven.** On homespeak (Python, 2026-12-25 to 31), six features went `feat` → `build` → `review` → merge, each on its own branch and worktree; the reviews led to about 70 fixes, 17 of them high or medium. On travelai (2026-11-02), `guard`'s Kotlin and Dart checks and deploy test went red on planted violations.
 
-**Proven.** On a Kotlin fixture (2026-10-28, run stopped halfway), `build3` and `review` wrote acceptance tests red first, and `review` proved a spec gap with a failing test, blocking the merge. On travelai (2026-11-02), `guard`'s Kotlin and Dart checks and deploy test went red on planted violations. Python was proven on a throwaway repo.
+**Not yet run.** The new review rules with a real item: they were only replayed on homespeak's six reviews, all red before, now three green and three yellow (2026-12-31). A green merge; blocked → resume; a forbidden dependency caught during a real `build`.
 
-**Not yet run.** `build` and `review` on the current `architecture.yaml` format; the worktree flow, `review walk` and merge steps with a real item (their git steps passed on a throwaway repo); `feat`'s `draft/` flow; a full `verify` on travelai; blocked → resume; a green merge; `guard` without stack recipes, its checks reading `architecture.yaml` directly (2026-11-20).
-
-**Next.** Trim every skill, then a trial with planted defects: a forbidden dependency, an unauthorized writer, a consumer without dedupe.
+**Open.** Whether small tasks need all the reviewers: compare what each one caught.
 
 ## Design principles
 

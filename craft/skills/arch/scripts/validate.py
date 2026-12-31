@@ -19,6 +19,7 @@ SCHEMA = Path(__file__).resolve().parent.parent / "reference" / "architecture.sc
 RELATIONS = ("uses", "calls", "produces", "consumes", "reads", "writes")
 CLIENT_TYPES = {"web-app", "mobile-app", "desktop-app", "console-app"}  # run outside our network
 NOT_ON_NETWORK = {"native", "cli", "schedule"}
+MAX_FLOWS = 3
 errors, warnings = [], []
 deficiencies, improvements = [], []
 
@@ -336,6 +337,8 @@ def check(path, skip_paths=False):
                 return "component", c, m
         return None, p, None
 
+    if len(arch.get("flows") or {}) > MAX_FLOWS:
+        warn(f"{len(arch['flows'])} flows: keep the {MAX_FLOWS} that explain the system; a feature's flow stays in its spec")
     for flow, steps in (arch.get("flows") or {}).items():
         for step in steps:
             a, op, b, label = arrow(step)

@@ -121,7 +121,7 @@
     },
     "flows": {
       "type": "object",
-      "description": "One to three main success paths, keyed by name. Steps in order. Participants: actor, external, component, '<component>.<module>', datastore, queue. 'a -> b: label' is a sync call, allowed by a's calls (b, b's component or one of its endpoints), an actor's uses, reads/writes for a datastore, or uses between two modules of one component. 'a ~> b: message' is async; message is an entity of a queue that a produces and b consumes.",
+      "description": "One to three main success paths, keyed by name: the ones that explain the system. A feature's own flow stays in its spec. Steps in order. Participants: actor, external, component, '<component>.<module>', datastore, queue. 'a -> b: label' is a sync call, allowed by a's calls (b, b's component or one of its endpoints), an actor's uses, reads/writes for a datastore, or uses between two modules of one component. 'a ~> b: message' is async; message is an entity of a queue that a produces and b consumes.",
       "additionalProperties": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/arrow" } }
     },
     "review_triggers": {
@@ -258,7 +258,7 @@
     },
     "module": {
       "type": "object",
-      "description": "Code unit with a structural or functional role: distinct business value, API or SPI contracts, entity definitions, a lot of code, or many dependencies in or out. Not every package is a module; relations of code outside listed modules go on its component. Nested in a component or at root (shared library). Relations on a nested module are allowed for that module only, in addition to the component's.",
+      "description": "A boundary inside a component that other code must respect: a rule names it, it alone may reach a store or an external, or other components may import only it. Not a table of contents: most packages aren't modules, and a small component needs none. Relations of code outside listed modules go on its component. Imports between unlisted packages aren't checked. Nested in a component or at root (shared library). Relations on a nested module are allowed for that module only, in addition to the component's.",
       "$ref": "#/$defs/relations",
       "required": ["module", "does", "packages"],
       "properties": {

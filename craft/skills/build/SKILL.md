@@ -57,7 +57,7 @@ git commit -m "test: acceptance tests for <item>"
 
 ### 4. Implement
 
-First apply the item's **Doc impact** exactly — the only doc edits this skill makes — and commit (`docs: <item>`), so `verify` checks the code against the approved `architecture.yaml`.
+First apply the item's **Doc impact** exactly — the only doc edits this skill makes — and commit (`docs: <item>`), so `verify` checks the code against the approved `architecture.yaml`. If that file changed, `uv run --quiet <this-skill-dir>/../arch/scripts/validate.py` must show no errors.
 
 A subagent gets the item path, `README.md`, the AC commit's file list, and these rules:
 - Stay inside the `target` components and the relations `.craft/architecture.yaml` lists for them.

@@ -50,7 +50,7 @@ Design the approach per the `sa` skill ([../sa/SKILL.md](../sa/SKILL.md)). As ne
 - YAGNI: focus on the core value. Capture deferred work as an idea only when the user agrees to; don't pile them up.
 - Where the change path crosses code smells, fold targeted fixes in; no unrelated refactoring.
 - **Contract changes** outlive the code: the human reviews them first.
-- A new component, relation, entity, wider exposure or rule, or a change to what `README.md` states, goes in **Doc impact** as an exact edit; `build` applies only those.
+- A new component, relation, entity, wider exposure or rule, or a change to what `README.md` states, goes in **Doc impact** as an exact edit; `build` applies only those. The feature's own flow and its internal parts stay in the spec, not in `architecture.yaml`.
 - **Acceptance:** `build` has the AC tests written first by an agent that sees only the spec, so each criterion must be testable from the spec alone.
 
 ### 5. Present and confirm
